@@ -10,14 +10,14 @@ next loop boundary rather than immediately.
 
 ### The Diagram
 
-<a href="/docs/images/shot610.png">
-    <img src="docs/images/shot610.png" width="46%" title="click to see" />
+<a href="https://github.com/stakhovyak/f2-releases/blob/8d24ea772e43681ca94634ff49fbb47aa69d38ef/docs/images/shot610.png">
+    <img src="https://github.com/stakhovyak/f2-releases/blob/8d24ea772e43681ca94634ff49fbb47aa69d38ef/docs/images/shot610.png" width="100%" title="click to see" />
 </a>
 
 ### The Flow Diagram
 
-<a href="/docs/images/shot611.png">
-    <img src="docs/images/shot611.png" width="46%" title="click to see" />
+<a href="https://github.com/stakhovyak/f2-releases/blob/8d24ea772e43681ca94634ff49fbb47aa69d38ef/docs/images/shot611.png">
+    <img src="https://github.com/stakhovyak/f2-releases/blob/8d24ea772e43681ca94634ff49fbb47aa69d38ef/docs/images/shot611.png" width="60%" title="click to see" />
 </a>
 
 **The window** (Vue 3 + Pinia in the Tauri webview) owns the document you are editing and
