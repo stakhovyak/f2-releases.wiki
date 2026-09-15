@@ -10,7 +10,7 @@ next loop boundary rather than immediately.
 
 ### The Diagram
 
-![alt](url)
+![the main diagram](/docs/images/shot610.png)
 
 ### The Flow Diagram
 
