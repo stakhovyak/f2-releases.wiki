@@ -10,11 +10,15 @@ next loop boundary rather than immediately.
 
 ### The Diagram
 
-![the main diagram](docs/images/shot610.png)
+<a href="/docs/images/shot610.png">
+    <img src="docs/images/shot610.png" width="46%" title="click to see" />
+</a>
 
 ### The Flow Diagram
 
-![the flow diagram](docs/images/shot611.png)
+<a href="/docs/images/shot611.png">
+    <img src="docs/images/shot611.png" width="46%" title="click to see" />
+</a>
 
 **The window** (Vue 3 + Pinia in the Tauri webview) owns the document you are editing and
 nothing else. It compiles nothing and schedules nothing. It sends the document and
