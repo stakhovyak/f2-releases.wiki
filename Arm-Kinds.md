@@ -5,10 +5,6 @@ always the same one: a summing layer on the knob and one edge into it. It still 
 default — that is the kind called `plain` — but it is now one recipe out of twenty, and the
 same table also supplies the **interceptors** that can be spliced into an arm afterwards.
 
-Nothing here is new machinery. Every kind is made of mods both engines already run, and the
-cross-engine fixture (`core/mods/testdata/armkinds.json`) holds them to the same numbers tick
-for tick. If that test passes, the feature is a front-end and document change and nothing more.
-
 ---
 
 ## 1. The shape of an arm
