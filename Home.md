@@ -1,31 +1,35 @@
 <div align="center">
 
-<p align="center">
-  <img src="https://github.com/stakhovyak/f2-releases/blob/8d24ea772e43681ca94634ff49fbb47aa69d38ef/docs/images/logo.png" alt="f2" width="320">
-
 # F2
 
-**An algorithmic DAW whose sequencer is a phase tree<br/>and whose modulation is scoped to windows in that tree.**
+**An algorithmic DAW whose sequencer is a phase tree<br/>
+and whose modulation is scoped to windows in that tree.**
 
-</p>
-<img src="https://img.shields.io/badge/SuperCollider-3.13+-2d5a2d?style=flat-square" alt="SuperCollider">
-<img src="https://img.shields.io/badge/Tauri-v2-b35a00?style=flat-square" alt="Tauri">
-<img src="https://img.shields.io/badge/Rust-1.82+-8a4a2a?style=flat-square" alt="Rust">
-<img src="https://img.shields.io/badge/Go-1.24-4a7a8a?style=flat-square" alt="Go">
-<img src="https://img.shields.io/badge/Vue-3.5-3a6a3a?style=flat-square" alt="Vue">
-<img src="https://img.shields.io/badge/license-AGPL--3.0-8a7d5a?style=flat-square" alt="License">
+<img src="https://img.shields.io/badge/SuperCollider-3.13+-2d5a2d?style=flat-square"
+     alt="SuperCollider">
+<img src="https://img.shields.io/badge/Tauri-v2-b35a00?style=flat-square"
+     alt="Tauri">
+<img src="https://img.shields.io/badge/Rust-native-8a4a2a?style=flat-square"
+     alt="Rust">
+<img src="https://img.shields.io/badge/Go-core-4a7a8a?style=flat-square"
+     alt="Go">
+<img src="https://img.shields.io/badge/Vue-3.5-3a6a3a?style=flat-square"
+     alt="Vue">
+<img src="https://img.shields.io/badge/license-proprietary-8a7d5a?style=flat-square"
+     alt="License">
 
 </div>
 
 <br/>
 
-F2 drives a SuperCollider server **you** installed. The instruments and the effects are
-sclang source you can read and edit while it plays.
+F2 sequences instruments through phase trees and scoped modulation. Presets contain card
+chains; decks and the rack process their audio. Projects can include editable sclang synths
+and effects, compiled when the asset folder opens and when watched files change.
 
-If you have patched a modular synth and written a few SynthDefs, everything here will be
-familiar except **one inversion** — and that inversion is the whole design.
+macOS and Linux releases include patched Supernova and an offline scsynth. Project compilation
+uses an installed SuperCollider language, `sclang`.
 
-<div align="center"><samp>29 pages · the paradigm · the runtime · every element · the built-in library</samp></div>
+<div align="center"><samp>time · sound · modulation · interface · reference</samp></div>
 
 ---
 
@@ -33,11 +37,9 @@ familiar except **one inversion** — and that inversion is the whole design.
 <tr>
 <td width="50%" valign="top">
 
-### ◷ &nbsp;New here
+### ◷ &nbsp;Time and structure
 
-Read four pages in order and the rest becomes reference.
-
-<b>1.</b> <a href="Philosophy">Philosophy</a> — why windows, and what they replace<br/>
+<b>1.</b> <a href="Philosophy">Philosophy</a> — the sequencing model<br/>
 <b>2.</b> <a href="Blocks-and-Cells">Blocks and Cells</a> · <a href="Tree-Operators">Tree Operators</a> — how a loop is divided<br/>
 <b>3.</b> <a href="Scopes">Scopes</a> · <a href="Windows">Windows</a> — where a modulator lives, and when it acts<br/>
 <b>4.</b> <a href="Modulators">Modulators</a> — the module model
@@ -45,13 +47,13 @@ Read four pages in order and the rest becomes reference.
 </td>
 <td width="50%" valign="top">
 
-### ⑂ &nbsp;Here to build instruments
+### ⑂ &nbsp;Instruments
 
-The unit contract is short, and the built-in library is written against it with no
-privileges.
+Custom SynthDefs expose parameters and named presets. Unit generators support structural
+menus with up to 64 variants per unit.
 
 <a href="Writing-Synths">Writing Synths</a> — both contracts<br/>
-<a href="Synth-Modules">Synth Modules</a> — the 26 units that ship<br/>
+<a href="Synth-Modules">Synth Modules</a> — the built-in library<br/>
 <a href="Card-Chains">Card Chains</a> — a preset is a strip of cards<br/>
 <a href="Writing-Effects">Writing Effects</a> · <a href="Rack">Rack</a>
 
@@ -60,18 +62,18 @@ privileges.
 <tr>
 <td width="50%" valign="top">
 
-### ⚙ &nbsp;Here because something is silent
+### ⚙ &nbsp;Diagnostics
 
-<a href="Diagnostics">Diagnostics</a> is organised by symptom, and every check is either an
-indicator you already have or one line in the <a href="Shell">Shell</a>.
+<a href="Diagnostics">Diagnostics</a> — sound, modulation, project loading and recording<br/>
+<a href="Log">Shell</a> — status, logs and recompile controls
 
 </td>
 <td width="50%" valign="top">
 
-### ▦ &nbsp;Here for the mechanism
+### ▦ &nbsp;Runtime
 
-<a href="Architecture">Architecture</a> — four processes, three clocks, and which thread
-stalls in which way. Read it before <a href="Diagnostics">Diagnostics</a>.
+<a href="Architecture">Architecture</a> — scheduling, audio paths and process roles<br/>
+<a href="Project-Structure">Project Structure</a> — assets, sessions and recordings
 
 </td>
 </tr>
@@ -79,37 +81,31 @@ stalls in which way. Read it before <a href="Diagnostics">Diagnostics</a>.
 
 ---
 
-## The two-minute version
+## Sequencing model
 
 A **row** is a loop of some number of beats. Its content is a **tree**: containers holding
 **blocks**, and a block is a grid of **cells**. A cell fires a **preset** — an instrument
 with its own voices and articulation.
 
-A container does not schedule events. It **splits its parent's window of loop phase** among
-its children:
+A container distributes its parent's window among its children:
 
 | operator | each child gets |
 |---|---|
-| `~q` &nbsp;**seq** | an equal share, in order |
-| `~w` &nbsp;**wseq** | a share proportional to its weight |
-| `~c` &nbsp;**par** | the whole parent window — all at once |
-| `~r` &nbsp;**rand** | one child per iteration, equal odds |
-| `~rw` **wrand** | one child per iteration, odds by weight |
+| **sequence** | a share proportional to its weight, in order |
+| **order** | a slot's share, the children's arrangement drawn per iteration by their stickiness |
+| **parallel** | the whole parent window — all at once; a weighted parallel's leader decides for the rest |
+| **choice** | one child per iteration, odds by weight, with an optional memory of the previous pick |
 
-That is the only rule of time in F2, and it is what makes `~w` with weights `1:3` a rhythmic
-statement rather than a layout choice.
+A **modulator** belongs to a **scope**: a cell, block, tree node or preset. Its source window
+determines when it contributes. Scope rank and combine mode determine how simultaneous
+contributions compose.
 
-A **modulator** is declared at a **scope**: the cell, the block, a tree node, or the preset.
-The scope gives it a **window** — the slice of loop phase during which it exists — and a
-**rank**, which decides who wins when two of them write the same parameter.
+> A ramp traverses its shape within the source window. `span` distributes that shape across
+> successive window starts. ENV has a separate release duration in beats. An ordinary arm
+> stops contributing when its source window ends.
 
-> Outside its window a modulator is not zero. It is **absent**, and whoever was reading it
-> falls back to their own value. A ramp lives its whole shape inside its window, whatever
-> that window's length: on a whole loop it is a sweep, on one cell of a sixteen-cell block it
-> is a gesture.
-
-Nothing in that paragraph is about a particular sound. It is a routing system with time built
-into the addressing, and the instruments hang off the end of it.
+Custom buses carry control and audio signals. Harmony trees provide independent chord
+sequences and voices; harmonic arms assign notes to cells or frequencies to Hz parameters.
 
 ---
 
@@ -120,28 +116,33 @@ into the addressing, and the instruments hang off the end of it.
 <tr>
   <td><b>the window</b></td>
   <td>Vue 3 in a Tauri webview</td>
-  <td>the document you edit, and nothing about sound</td>
+  <td>document editing and playback displays</td>
 </tr>
 <tr>
   <td><b>the shell</b></td>
   <td>Rust (Tauri)</td>
-  <td>finding and supervising SuperCollider, the file system, the project watcher</td>
+  <td>audio-server and core supervision, files, configuration and project watching</td>
 </tr>
 <tr>
   <td><b>the core</b></td>
   <td>Go — one sidecar binary, <code>f2core</code></td>
-  <td>the document's semantics: sessions, compilation, the 60&nbsp;Hz modulation tick, deploy epochs</td>
+  <td>clock, tree decisions, windows, modulation, voices, buses and rack routing</td>
 </tr>
 <tr>
   <td><b>the engine</b></td>
-  <td><code>sclang</code> + <code>scsynth</code></td>
-  <td>the instruments, the voices, the buses, the audio — and the master clock</td>
+  <td>Supernova or scsynth</td>
+  <td>timestamped audio rendering, hardware output and WAV recording</td>
+</tr>
+<tr>
+  <td><b>the compile</b></td>
+  <td><code>sclang</code>, headless, for the length of one compile</td>
+  <td>your project's synths and effects, turned into definitions, and the context the window reads</td>
 </tr>
 </table>
 
-SuperCollider is **not bundled**. F2 drives the one on your machine and does nothing until it
-finds it — [[Project Structure|Project-Structure]] has the search order and the `F2_SCLANG`
-escape hatch. The detail, including which clock owns what, is [[Architecture]].
+macOS and Linux packages include the live and offline servers with matching plugins.
+Windows uses an installed server. Config provides executable overrides. An installed
+`sclang` compiles project synths and effects; see [[Project Structure|Project-Structure]].
 
 ---
 
@@ -165,6 +166,7 @@ escape hatch. The detail, including which clock owns what, is [[Architecture]].
 
 <a href="Tensor">Tensor</a><br/>
 <a href="Blocks-and-Cells">Blocks and Cells</a><br/>
+<a href="Data-Blocks">Data Blocks</a><br/>
 <a href="Tree-Operators">Tree Operators</a><br/>
 <a href="Scopes">Scopes</a><br/>
 <a href="Windows">Windows</a><br/>
@@ -176,7 +178,9 @@ escape hatch. The detail, including which clock owns what, is [[Architecture]].
 **Sound**
 
 <a href="Palette">Palette</a><br/>
+<a href="Polyphony">Polyphony</a><br/>
 <a href="Card-Chains">Card Chains</a><br/>
+<a href="Decks">Decks</a><br/>
 <a href="Synth-Modules">Synth Modules</a><br/>
 <a href="Rack">Rack</a><br/>
 <a href="Writing-Synths">Writing Synths</a><br/>
@@ -191,6 +195,7 @@ escape hatch. The detail, including which clock owns what, is [[Architecture]].
 <a href="Forms">Forms</a><br/>
 <a href="Func">Func</a><br/>
 <a href="Routing">Routing</a><br/>
+<a href="Arm-Kinds">Arm Kinds</a><br/>
 <a href="Value-Composition">Value Composition</a><br/>
 <a href="Randomness">Randomness</a><br/>
 <a href="Harmony">Harmony</a>
@@ -200,7 +205,7 @@ escape hatch. The detail, including which clock owns what, is [[Architecture]].
 
 **Practice**
 
-<a href="Shell">Shell</a><br/>
+<a href="Log">Shell</a><br/>
 <a href="Diagnostics">Diagnostics</a><br/>
 <a href="Recipes">Recipes</a><br/>
 <a href="Reference">Reference</a><br/>
@@ -219,7 +224,7 @@ escape hatch. The detail, including which clock owns what, is [[Architecture]].
 
 | notation | means |
 |---|---|
-| `~q ~w ~c ~r ~rw` | the tree containers, as they appear in the canvas menus |
+| `sequence` `order` `parallel` `choice` | the tree containers, as they appear on the canvas and in the menus |
 | `p:<id>` | preset scope |
 | `b:<id>` | block scope |
 | `n:<id>` | tree-node scope |
@@ -228,30 +233,28 @@ escape hatch. The detail, including which clock owns what, is [[Architecture]].
 | `@uid` | a channel carrying one modulator's output |
 | `~win` | a channel carrying a scope's window as a signal |
 | `bus:<name>` | a user-named channel |
-| `m:<k>` | a macro channel |
+| `m:<k>` | a global macro channel |
 | `sc:<name>` | telemetry published by a unit in SuperCollider |
 
-Ranges are written `lo…hi`. A control marked **opt** is *structural*: changing it rebuilds
-the SynthDef and takes effect from the next note, not inside the current one.
+Ranges are written `lo…hi`. Structural controls select an audio-graph variant or resource;
+changes can require a graph rebuild at a scheduled boundary.
 
 Keys are written as <kbd>mod</kbd>+<kbd>K</kbd>, where `mod` is <kbd>Ctrl</kbd> — or
-<kbd>⌘</kbd> on macOS. Everything is rebindable; see [[Keyboard]].
+<kbd>⌘</kbd> on macOS. See [[Keyboard]] for shortcuts and bindings.
 
 </details>
 
 <details>
-<summary><b>The five rules everything else follows from</b></summary>
+<summary><b>Core semantics</b></summary>
 
 <br/>
 
-1. **A window that closes removes a contribution; it never freezes one.**
-2. **The deeper scope wins.** No exceptions and no per-feature precedence tables.
-3. **Structure changes on a confirmed boundary; values change on the next tick.**
-4. **Randomness is a function of a seed, and the seed is addressable.**
-5. **The same document produces the same audio in both engines** — the Go core and the
-   TypeScript preview implement the same semantics, held to it by golden tests. Where they
-   differ, the core is the one that plays.
+1. **Time follows windows.** ENV release can extend beyond the body window.
+2. **Composition follows rank and mode.** Equal-rank `over` writers follow declaration order.
+3. **Structural edits use scheduled boundaries.** Live values update during playback.
+4. **Random decisions use seeds.** Stateful choices also depend on prior decisions.
+5. **The core evaluates playback.** The interface displays its transport and telemetry.
 
-Each is argued for in [[Philosophy]].
+See [[Philosophy]] and [[Value Composition|Value-Composition]].
 
 </details>
