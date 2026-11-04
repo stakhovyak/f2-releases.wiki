@@ -1,184 +1,150 @@
 # Routing
 
-A modulator's output goes to one of two places, and the choice is the second of the two or
-three distinctions the whole system rests on ([[Philosophy]] §2).
-
-- **to a parameter name** — a layer over every sounding cell in the scope whose preset has
-  that parameter;
-- **to one inlet of one other module** — point addressing.
-
-Both are available to every kind. Both obey [[Windows]].
-
----
+Modulator outputs reach parameters and inlets through arms, and named control buses through
+SEND. Audio outputs reach rack buses or the audio stream of a custom bus.
 
 ## 1. A layer on a parameter name
 
-The default for `ramp` and `func`, and the only mode for a `param` lock.
+A PARAM lock sets a named parameter for sounding cells in its scope that expose that
+parameter. Ramp and func cards publish sources for arms and SEND. Their card labels name
+those sources; a label does not select an audio parameter.
 
-The layer applies to **all sounding cells within the scope** whose preset has that parameter.
-A cell whose preset does not have the parameter is simply not affected — nothing errors and
-nothing is silently dropped elsewhere.
+An arm onto a preset parameter contributes to that parameter's modulation layer. An arm
+onto a deck parameter contributes to its holder's layer. Node and block decks receive
+eligible layers from their tree path; preset-scope modulation stays with the preset.
 
-How several layers on one parameter combine is [[Value Composition|Value-Composition]].
+FX and FX ramp cards select an effect argument. See [[Rack]] and
+[[Value Composition|Value-Composition]].
 
----
+## 2. An arm from a writer
 
-## 2. `⇢ target` — writing into an inlet
+An arm connects the source output to a specific modulator inlet or parameter. Connections
+use stable identities. Each assignment has its own depth, kind and optional processing.
+A single source can feed several destinations; several sources can feed one inlet.
 
-Assigning a target switches the modulator into **writer** mode. Its output stops being a layer
-and becomes a signal inside another module's input.
+Ramp inlets include `from`, `to`, shape controls, `phase` and `seed`. ENV exposes its stage
+and curve controls. Func inlets depend on its processor: `value`, `amount`, `b`, `c` and
+`clock`. A source's own inlet is unavailable as a direct aim target.
 
-The target is addressed by the target module's **stable identifier** plus the inlet name, so
-the addressing survives copying, moving and renaming blocks. It may be a module of any scope —
-parent, child, sibling, or **the copy of a modulator in another row**.
+Connections act while the source is eligible. An explicit ENV release retains its connected
+deliveries until release ends. Reciprocal connections use the previous tick on a feedback
+edge. See [[Windows]] and [[Func]].
 
-Allowed target inlets: for a source `from to rate peak susl speed hold morph phase seed`; for
-a func `value amount clock`.
+## 3. Channel sources
 
-Four properties:
+The destination's **ω** control or source list selects a published signal. Scaling maps
+that signal into the receiving quantity's units. The inlet's own constant supplies its
+fallback when its writers are absent.
 
-- **The kind is preserved.** A func writer is still a stateful processor; it just lives
-  "inside" a foreign input. This is how func stacks are built —
-  `dice → tsh → latt → parameter`.
-- **The writer's own parameter name stops being an assignment** and remains only as the
-  reference range for its knobs.
-- **The write acts inside the writer's window.** Outside it, the target rests on its own inlet
-  value — the window contract, again.
-- **Cycles are allowed.** Mutual writes `A → B` and `B → A` are broken by a one-tick delay
-  (z⁻¹) on the back edge.
+| Selector | Signal |
+|---|---|
+| `m:<index>` | A global macro. |
+| `win` | The reader's own window phase. |
+| `win:up` | Parent window phase; unavailable at preset scope. |
+| `@<uid>` | A modulator's output. |
+| `=<param>@<cell>` | A cell's composed parameter value. |
+| `bus:<name>` | A custom bus's control stream. |
+| `sc:<name>` | Published audio-unit telemetry. |
+| `pick:<id>` | A tree decision for the playing window. |
+| `roll:<id>` | A tree decision used by structural modulation. |
+| `data:<bid>:<row>` | A data block's row. |
 
----
+By default, a data-row source reads its own block, including inside an order or sequence.
+Selecting a wider carrier in the source settings joins reached data rows on its lane.
+See [[Data Blocks|Data-Blocks]].
 
-## 3. `listen` — subscribing from the reader's side
+Data and roll sources have a gate indicating whether their source is active. The arm's
+rest setting determines the contribution during gaps. See [[Arm Kinds|Arm-Kinds]].
 
-`⇢ target` patches from the writer's side: *my output goes into someone's input*. A `listen`
-subscription patches from the reader's side: *my input listens to a channel*. Together they
-are a complete patch bay.
+## 4. Fallbacks
 
-A subscription is declared on an inlet:
-
-```
-inlet ← source × depth + off      (mode: over | + | × | min | max)
-```
-
-### Source selectors
-
-| selector | channel | purpose |
-|---|---|---|
-| `m:1` … `m:4` | `m:<k>/#value` | the global macro knobs |
-| `win` | `<own scope>/~win` | one's own window phase |
-| `win:up` | `<parent>/~win` | the parent window's phase |
-| `@<uid>` | `<target scope>/@<uid>` | another modulator's live output |
-| `=<param>@<cid>` | `<cell>/=<param>` | a cell parameter's **final** value |
-| `bus:<name>` | a user-named channel | anything published by name |
-| `sc:<name>` | unit telemetry | a signal measured in SuperCollider |
-
-Selectors are **symbolic**: they resolve to concrete paths at session build, so subscriptions
-survive scene copies and block moves.
-
-### Semantics
-
-- the source is scaled by the edge: `src·depth + off`. That pair is a full attenuverter —
-  `depth −1, off 1` inverts a window phase;
-- the result is applied over the inlet's **own constant** with the chosen mode; `over` means
-  replacement;
-- **if the source channel is absent** — the writer's window is closed, the modulator was
-  deleted, the row is not playing — the inlet silently falls back to its own constant. A
-  subscription cannot remember a vanished source's last value;
-- a `@uid` subscription to a module of one's own graph participates in the topological sort and
-  reads the current tick; a subscription to a foreign row's channel reads what that row's
-  stream published;
-- `=<param>@<cid>` turns the **final value** of any parameter of any cell into a modulation
-  signal. Value sidechains, follower patterns and inter-parameter dependencies are all this one
-  selector.
-
-> Adding or removing a `⇢ target` or a `listen` edge is a **structural** edit — it enters on
-> the loop boundary. Turning `depth` or `off` is a **value** edit — instant. See [[Tensor]].
-
----
-
-## 4. The default: falling back
-
-Stated once, because it is the answer to "why did my parameter go back":
-
-an inlet with no writer and no live subscription reads **its own constant** — the knob. A
-parameter with no layer reads its **base**, which is itself a cascade from the cell up to the
-preset ([[Scopes]] §3). Nothing in the system holds a stale modulated value.
-
----
+A modulator inlet with no active writer reads its own constant. A parameter with no active
+modulation layer reads its base cascade. Closing an ordinary source window removes its
+contribution. Structural tree-field holds and explicit ENV releases have separate rules in
+[[Windows]] and [[Arm Kinds|Arm-Kinds]].
 
 ## 5. Evaluation order
 
-The module graph is sorted **topologically** over the edges `writer → target` and
-`subscription → local output`. Back edges of cycles read the previous tick's value. The order
-is deterministic, which is what lets the preview equal the engine.
-
----
+Connections are evaluated in dependency order. Feedback uses a one-tick delay. Inlet
+fan-in applies scope ranks; equal-rank overrides use declaration order, last active writer
+winning. Arithmetic combination follows overrides. See [[Value Composition|Value-Composition]].
 
 ## 6. Assigning by pointing
 
-There is a visual shortcut for the whole of §2, and it is how most routing gets made in
-practice.
+Ordinary modulation uses this gesture; harmonic assignment is described in [[Harmony]].
 
-1. `⊕` in a modulator card's strip **arms the sight**. A badge says the mode is on; `Esc` or a
-   second click drops it. **Right-clicking `⊕`** picks what the arm will build — see
-   [[Arm Kinds|Arm-Kinds]]; the default, `plain`, is what this section describes.
-2. While armed, every **addressable** control in the application is a target: another
-   modulator's inlet, or a preset parameter — on a knob, a slider, a segmented row or a numeric
-   field. Structural options are deliberately excluded: an option rebuilds a SynthDef from the
-   next note and has no summing layer to write into.
-3. Pressing a target **assigns it and starts dragging the swing** in one movement. Release, and
-   the sight stays armed — the next click fans out from the same modulator. Clicking an
-   already-assigned knob edits its swing rather than duplicating the target.
+1. Click **μ** on the source; right-click it to choose the arm kind and landing.
+2. Press an addressable control and drag to set depth.
+3. Release to finish. Hold **Shift while releasing** to retain aim for another target.
 
-The armed modulator's own inlets are not targets; there is no loop onto itself.
+Escape or a second click on the source's μ cancels aim. Reassigning an existing connection
+edits its depth. Ordinary dragging after assignment changes the control's base value.
 
-### What a swing drag sets
+Knobs, sliders, numeric fields and suitable two-state controls accept arms. Structural
+SynthDef options use their own configuration controls. Tree weights, slots and matrix
+entries support structural arms.
 
-Aiming at another modulator's inlet adds a plain `⇢ target`. Aiming at a **synth parameter**
-creates (or finds) a **summing layer** in that parameter's preset and aims at its `value`
-inlet — a func `add` with `b = 0`, combine `sum`. That is why the knob keeps working: the
-modulation moves *around* its value rather than replacing it. When nothing writes to the layer
-any more, it is deleted with the last target — and so is everything else the arm minted.
+Right-click a destination to manage its sources in the inline modulation popup. **ω** on
+an arm quantity chooses its driver. Depth links require this explicit source-pick mode.
 
-Kinds other than `plain` put one or two **nodes** between the writer and that layer. The swing
-still means one thing in every kind — how far the knob moves at full modulation — because it
-always lives on the **last** edge of the chain. [[Arm Kinds|Arm-Kinds]] has the table.
+## 7. Depth and offset
 
-The drag sets the **swing in the knob's own units**, and the engine's `depth`/`offset` pair is
-derived from it:
+An additive arm maps the source's range to an excursion in target units:
 
 ```
-depth  = swing / (to − from)        so that scale(from) = 0
-offset = −from · depth              and scale(to)   = swing
+scale = depth / (to - from)
+offset = -from * scale
+contribution = source * scale + offset
 ```
 
-`from`/`to` are the **writer's** own output range. A degenerate writer (`to == from`) can swing
-nothing, and gets `depth = 0` rather than a NaN.
+A centred arm adds a further offset of `-depth / 2`. A zero-width source range cannot supply
+a normalized excursion. Ducking uses a ratio, with unity as its inactive factor.
 
-Dragging past a control's edge **widens its range** (the same `paramRange` a right-click edits)
-and marks it with an asterisk — in whichever direction the swing went — rather than clamping and letting the number diverge from the
-picture. Depth is set once and by eye, so the drag is deliberately slower than a value drag —
-`aim drag`, ×2.5 by default, in **config**; Shift is four times finer again.
+Depth changes remain live. The arm's configured additive depth remains constant when the
+base value moves. The target's range and final clamp determine its usable excursion.
 
----
+## 8. SEND
 
-## 7. `×` and `+` on every target
+Ramp, func, FX ramp and PARAM cards expose **SEND**. Select a named bus or **new bus…**;
+Enter declares and selects the name, Escape cancels creation. Clearing the name stops that
+bus write. Gate selection controls when the card contributes.
 
-`MultiTarget` gives one row per target: the address, `×depth`, `+offset`, remove. It is the
-same attenuverter chip `listen` has, from the other side of the edge.
+The source retains its own output and existing arms while sending to a bus. The bus's fold
+combines its active control writers. See [[Modulators]].
 
-**Depth and offset are values, not shape.** They are not part of the structural signature, so
-dragging the ring does not restart anything — otherwise a two-second drag would re-roll the
-dice on every loop boundary it crossed.
+## 9. Audio: ports and buses
 
----
+The **Buses** sidebar lists declared names and names used by saved routes. Each name can
+carry a control stream and an audio stream independently. SEND writes control; preset,
+node, deck and rack outputs can write audio. There is no automatic conversion between them.
 
-## 8. The param-XOR-targets rule
+| Destination | Audio route |
+|---|---|
+| Rack bus | Through that rack chain and its configured output. |
+| Custom bus / port | Into a named audio bus, available to receivers. |
 
-A modulator writes **either** into its own parameter (one layer, in a combine mode) **or** into
-`targets[]` (inlets, with its own depth per target). The first visual target, if no mode has
-been chosen yet, sets `combine: sum` — the modulation adds, which changes no existing routing
-because there were no targets before.
+Tree Scope **out** contains **rack buses** and **custom buses**. Select a destination or
+use `+` to create a custom name. Clicking the selected destination clears the override and
+restores parent inheritance. A node's deck processes its audio before the output. A child
+with its own output leaves the ancestor's route. An explicit preset out port takes precedence
+over its inherited tree route.
 
-See also: [[Arm Kinds|Arm-Kinds]], [[Value Composition|Value-Composition]], [[Modulators]], [[Func]].
+Audio writers to one custom name sum. A node/deck output joins the bus's first stereo writer
+slot. Polyphonic preset writers retain per-voice slots: per-voice inputs read their assigned
+slot; deck and rack receivers read the combined stream. Port reads have one-block latency.
+
+Custom buses have no implicit speaker output. A receiving route makes their audio audible.
+A preset receiver opens its external input for active voices. A stopped receiver preset
+provides no monitoring. Input closure precedes effects, allowing existing effect tails to
+finish. Rack and node-deck receivers operate within their respective chains.
+
+The sidebar lists control/audio writers and readers from saved routes. Its `lo`, `hi` and
+`fold` settings govern control signals; audio-only buses hide those fields. Audio writers
+always sum. Control folds offer `override`, `sum`, `mul`, `min` and `max`.
+
+Renaming follows both signal types throughout the document and rack. Removing a declaration
+preserves existing connections, so a used name remains listed. A declared bus keeps its
+receiver binding when its last writer disconnects. Audio-routing changes take effect on
+deployment; old voices retain their routes through release.
+
+See also: [[Arm Kinds|Arm-Kinds]], [[Rack]], [[Synth Modules|Synth-Modules]], [[Windows]].
