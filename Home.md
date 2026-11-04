@@ -1,6 +1,8 @@
 <div align="center">
 
-# F2
+# F2 Documentation & Guides
+
+<img src="https://github.com/stakhovyak/f2-releases/blob/db6d5b3bc8c833931ba474720ac404546b7dc2ac/docs/images/logo.png" width="40%">
 
 **An algorithmic DAW whose sequencer is a phase tree<br/>
 and whose modulation is scoped to windows in that tree.**
