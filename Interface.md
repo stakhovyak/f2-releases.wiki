@@ -1,92 +1,89 @@
 # Interface
 
-The window is a tab bar over four views. Tabs are opened from the `+` menu and closed with
-`×`; the **welcome** tab cannot be closed. Only one instance of each view exists — asking for
-a view that is already open just focuses it.
+F2 has four views. **MENU** opens their selector; arrow keys or Tab select a row, Enter opens
+it, and Escape or a click outside closes the menu. An unclaimed Escape opens MENU after the
+current editor, gesture or selection has handled its own cancellation.
 
-| tab | what it is for |
+| View | Contents |
 |---|---|
-| **tensor** | the workspace: canvas, palette, scopes, scenes, harmony, deck. Everything musical. |
-| **rack** | buses and the effects pipeline. See [[Rack]]. |
-| **shell** | a live sclang prompt into the running interpreter, and its log. See [[Shell]]. |
-| **config** | interface metrics, project paths, engine paths, server options. |
-| **welcome** | create or open a project. |
+| Tensor | Scene canvas, presets, scopes, harmony and decks |
+| Rack | Audio buses and processing chains |
+| Shell | Engine messages, project compilation and hush |
+| Config | Asset folders, appearance, shortcuts, audio and engine settings |
 
----
+F2 opens in Config. Opened views retain their state across view changes. The top bar contains
+the recording control, elapsed recording time, theme toggle and active project indicator.
+The project indicator follows the engine's running state.
 
-## Tensor
+## Tensor panels
 
-The main view, and the only one this wiki spends real time on. Its panels, from the outside
-in:
+| Side | Panels | Default keys |
+|---|---|---|
+| Left | Scope, Scenes, Macros | 1, 2, 7 |
+| Right | Palette, Harmony, Buses | 3, 4, 6 |
+| Bottom | Deck | 5 |
 
-**Header** — transport (play / stop), BPM, the boot button, `ctx` (re-read the project's
-synth and preset definitions without a restart), and the generated-code toggle. See
-[[Tensor]].
+Each side holds one open sidebar. Opening another panel on that side replaces it; the opposite
+side stays open. Edge tabs toggle their panels. Open sidebars reserve space beside the canvas.
+Their widths and the deck height are resizable and retained in the interface settings.
 
-**Canvas** (centre) — blocks, cells and the tree. See [[Blocks and Cells|Blocks-and-Cells]]
-and [[Tree Operators|Tree-Operators]].
+**Scope** contains exact settings for the selected cell, block or tree node. **Palette**
+contains presets. **Scenes** contains the row and scene grid. **Macros** contains global
+macro controls. **Harmony** contains voice trees and their chord progressions. **Buses**
+contains custom buses for control and audio routing.
 
-**Palette** (right) — presets: instrument, colour, output buses, voices, articulation. See
-[[Palette]].
+The deck shows the selected preset's chain or the selected node's or sound block's processor
+chain. Selecting a block's frame changes the deck subject; editing its cells preserves the
+current subject. Node decks include the LANE module for frequency-band processing.
+See [[Decks|Decks]] and [[Card Chains|Card-Chains]].
 
-**Scope bus** (left) — the value stack for whatever is selected: base, layers, the composed
-result. See [[Value Composition|Value-Composition]].
+Modulator cards occupy separate horizontal rails by kind. Insertion separators between cards
+and at both ends add cards. Empty rails start folded. Their open state belongs to the selected
+owner, so opening a rail in one preset or scope leaves other owners' rails unchanged. Rail
+heights are resizable; double-clicking a resize handle restores its default.
 
-**Scenes** (left) — the scene grid and macro knobs. See [[Scenes]].
+## Values and menus
 
-**Harmony** — chord progressions and voice trees. See [[Harmony]].
+Knobs support dragging and typed values. Their numeric readouts are centred. Ordinary numeric
+fields align left. Right-click opens the object's available operations, including arm and
+cycle editors where supported. These editors float beside the target and retain changes when
+closed. The `?` buttons open documentation dialogs.
 
-**Deck** (bottom, full width) — the card chain of the selected preset: instrument cards,
-processor cards and modulator cards in one strip. Toggled with its keymap action (`5` by
-default); its height drags from the top edge and is remembered. See
-[[Card Chains|Card-Chains]] and [[Modulators]].
+An ordinary source's **μ** starts arm assignment. Assigning one target ends the aim; holding
+Shift keeps it active for additional targets. **ω** at a target selects a source in reverse.
+The arm popup lists incoming connections and exposes the selected connection's controls.
+See [[Arm Kinds|Arm-Kinds]] and [[Routing|Routing]].
 
-Panel widths and the deck height are persisted, and are also editable numerically in
-**config**.
+## Recording
 
----
+The record button captures the final stereo mix after the rack. Click to start or stop.
+An open project and a connected core are required. The button and timer follow an active take
+through a window reload.
 
-## Rack
-
-Named buses and the effects pipeline that reads them. Presets write to buses by name; the
-rack decides what happens between a bus and the output. See [[Rack]].
-
----
-
-## Shell
-
-A text field that evaluates sclang code in the **same interpreter that is making sound**,
-with the interpreter's stdout, stderr and errors streamed back into a filterable log. It is
-not a sandbox and not a copy. See [[Shell]].
-
----
+Config → audio → recording selects the destination folder. An empty setting uses the active
+project's `Recordings` folder. The saved session name supplies the filename prefix; an unnamed
+session uses `f2`. Closing or switching the project finishes the take. Tensor's Stop and
+Shell's Hush leave recording active. See [[Project Structure|Project-Structure]] for files
+and [[Diagnostics|Diagnostics]] for recording errors.
 
 ## Config
 
-Four groups.
+| Category | Settings |
+|---|---|
+| welcome | Application information |
+| asset folder | Add, open, stop and remove project entries |
+| interface | Panel and control dimensions |
+| look | Canvas ground, rail style, labels, weights and accent |
+| shortcuts | Remap actions and restore default bindings |
+| themes | Select, import and export themes |
+| SuperCollider paths | Executable locations and their resolved status |
+| audio | Device, sample rate, block size, memory, channels and recording folder |
+| project | Active project information |
+| status | Engine and project status |
 
-**Interface** — UI scale, font, the widths of the scope, palette, harmony, scenes and graph
-panels, the deck height, knob drag range, and `aim drag` (the multiplier on a swing drag when
-assigning modulation visually — see [[Routing]]).
+Removing an asset-folder entry leaves its files on disk. Opening another project closes the
+current project's playback and recording. Audio server settings take effect on restart.
+Device and hardware-buffer controls depend on the platform's audio backend.
 
-**Project** — the project folder and the theme.
-
-**Engine paths** — explicit paths to `sclang` and `scsynth` when the automatic search does
-not find them. Equivalent to the `F2_SCLANG` environment variable; see
-[[Project Structure|Project-Structure]].
-
-**Server** — sample rate, memory, block size and output count, passed to `scsynth` at boot.
-Changing any of these needs a server reboot to take effect.
-
----
-
-## Selection and what it means
-
-Selection drives both the scope bus and what a new modulator attaches to. Selecting a **cell**
-puts you in cell scope; selecting a **block** in block scope; selecting a **tree node** in
-node scope; selecting a **preset tile** in preset scope. This is the single most consequential
-click in the interface, because the scope you are in decides both the window a new modulator
-gets and the rank it carries. See [[Scopes]].
-
-See also: [[Keyboard]] for the default bindings, and the command palette (`⌘K` / `Ctrl-K`)
-for everything reachable by name.
+See [[Keyboard|Keyboard]], [[Tensor|Tensor]], [[Project Structure|Project-Structure]]
+and [[Diagnostics|Diagnostics]].
