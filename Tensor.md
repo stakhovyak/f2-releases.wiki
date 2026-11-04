@@ -1,123 +1,69 @@
 # Tensor
 
-The workspace. This page covers the header and the view-level concerns; the panels have their
-own pages.
+Tensor edits a scene's tree, blocks, presets and modulation. The canvas provides direct
+selection, drawing and structural editing; the sidebars expose exact values and routing.
 
----
+## Header
 
-## The header
+**BPM** sets the global tempo. Drag vertically, click to type, or use arrow keys; Shift scales
+an arrow step by 10 and Alt by 0.1. Phase-based windows follow the tempo. Parameters expressed
+in seconds retain their own time units.
 
-**Transport** — play and stop. Rows are launched and stopped from the [[Scenes]] grid, not
-here; the transport is the global clock, which lives in SuperCollider
-([[Architecture]] §3).
+**Stop** hushes every row and clears active playback. Authored scenes remain available for
+launch. A running recording continues. Individual row launches and stops are in
+[[Scenes|Scenes]].
 
-**BPM** — the tempo. Changing it changes the meaning of "a beat" everywhere at once. Note
-what it does *not* change: nothing in the modulation system is described in seconds, so a ramp
-occupies the same share of its window at any tempo. What does change in absolute time are the
-things that are genuinely absolute — a delay in milliseconds, the `WIN+n` tail (which is in
-beats, so it scales), an envelope's attack in seconds.
+**Sessions** provides Save, Load, import, export and a new session. Loading replaces the
+session after successful validation; a failed load preserves the current state. Saved and
+loaded session names also provide the recording filename prefix. A new session has no name.
 
-**boot** — start the SuperCollider server. The boot log goes to the [[Shell]].
-
-**ctx** — re-read the project's synth and preset definitions without restarting. Use it after
-editing a file in `Synths/` if the watcher did not pick it up, or after adding one by hand.
-
-**generated code** — a live view of the sclang program the current row compiles to.
-
----
-
-## Reading the generated code
-
-The toggle shows exactly what the core sends to sclang for the selected row: the `~defs`
-entry for each preset, the `~f2ReuseCfg` spawn configuration, the port and telemetry lines,
-and the `~play` call with the pattern.
-
-It is worth reading for three reasons:
-
-1. **It is the ground truth about structure.** If a card is on the strip but absent from the
-   `chain:` list in the cfg, it was bypassed or it failed to resolve.
-2. **It shows what is live and what is baked.** Parameters that arrive as channel maps
-   (`.asMap`) are modulatable at any moment; literal numbers in `~defs` are the base values.
-3. **It is what you paste into the [[Shell]]** when you want to run a row's program by hand
-   to see where it fails.
-
-The code is regenerated on every structural edit. A **value** edit does not change it — which
-is itself diagnostic: if you turned a knob and the code changed, the edit was structural and
-will take effect on the next loop boundary rather than immediately.
-
----
-
-## Value edits and structural edits
-
-The distinction governs everything about how the interface feels, and it is decided by one
-thing: the scene's **structural signature** — the shape of the tree, the set of modulators and
-their links, with all numeric values removed.
-
-**Value edits** — knobs, `from`/`to`/`rate`, weights, subscription depth and offset, macro
-values, lattice lists, `span`. Delivered as channel writes or hot description swaps. Applied
-**immediately**: nothing restarts, no dice are re-rolled, func node state is preserved.
-
-**Structural edits** — adding or removing a modulator, a cell or a branch; changing the tree's
-shape; creating or removing a `⇢ target` or a `listen`. Applied **smoothly**: the new structure
-enters at the iteration boundary of the affected scenes, `epoch` increments (fresh dice), and
-func state and output channels reset synchronously with that boundary.
-
-Affectedness is computed over the link graph: a chain or a subscription between two scenes
-makes both affected, transitively, and linked scenes restart together so they stay mutually
-consistent.
-
-> Tuning the sound never interrupts the stream. Re-wiring the patch always enters musically,
-> on a loop boundary.
-
-The mechanism underneath — the deploy, the ack and the confirmed boundary — is
-[[Architecture]] §5.
-
----
-
-## The working cycle
-
-A shape that works, offered as a starting habit rather than a rule:
-
-1. put cells on the canvas and get a loop playing;
-2. shape the instrument in the [[Palette]] — voices, articulation, the card chain;
-3. add modulation at the scope whose length matches the gesture ([[Scopes]]);
-4. when two modulators want to interact, decide between `⇢ target` and `listen`
-   ([[Routing]]);
-5. when the loop is too regular, put the randomness where the structure is — a `~rw`
-   container — rather than on a value ([[Randomness]]).
-
----
+The sessions menu's **engine** section contains project-context loading and modulation sync.
+The context supplies synth and preset definitions. Reloading it imports the project's presets.
+The modulation controls enable, disable or restart document synchronization with the core.
+Project compilation is also available from Palette and Shell; watched asset changes can
+trigger compilation. See [[Project Structure|Project-Structure]].
 
 ## Panels
 
-| panel | page |
+| Panel | Contents |
 |---|---|
-| canvas | [[Blocks and Cells|Blocks-and-Cells]], [[Tree Operators|Tree-Operators]] |
-| palette (right) | [[Palette]] |
-| scope bus (left) | [[Value Composition|Value-Composition]] |
-| scenes (left) | [[Scenes]] |
-| harmony | [[Harmony]] |
-| deck (bottom) | [[Card Chains|Card-Chains]], [[Modulators]] |
+| Canvas | [Blocks and Cells](Blocks-and-Cells), [Data Blocks](Data-Blocks), [Tree Operators](Tree-Operators) |
+| Scope | Cell, block and tree settings; [Scopes](Scopes) |
+| Scenes | Row launch grid; [Scenes](Scenes) |
+| Macros | Global macro controls; [Scenes](Scenes#global-macros) |
+| Palette | Presets; [Palette](Palette) |
+| Harmony | Voice trees and progressions; [Harmony](Harmony) |
+| Buses | Custom control and audio buses; [Routing](Routing) |
+| Deck | [Card Chains](Card-Chains), [Decks](Decks) |
 
-Panel widths and the deck height drag from their edges and are remembered; they are also
-numeric fields in **config** ([[Interface]]).
+One sidebar is open on each side. Selecting a block frame selects its deck. Cell editing
+preserves the existing deck selection. Context menus operate on their target; the Scope
+sidebar provides the corresponding exact controls.
 
----
+## Value and structure changes
 
-## The inspector, LockGraph and the command palette
+Value changes include parameter values, arm depth, macro values and modulator shape fields.
+They preserve the running structure and function state. Tree weights are read when an upcoming
+iteration is fixed; an already prepared iteration keeps its choices and timing.
 
-**Param inspector** — opens when you click a parameter knob's *label*. Shows that parameter's
-layer stack by scope, and edits it: drag a layer between scopes (⌥), duplicate a layer, copy
-the stack, cut. It overlaps the scope bus deliberately — the inspector is for editing, the bus
-for reading.
+Structure changes include cells, branches, cards and arm connections. They enter at the affected
+scene's iteration boundary and reset its iteration-dependent state. Linked scenes are included
+in the same deployment. A sampler's manual file BPM changes its slice grid structurally.
 
-**LockGraph** — the selected parameter as a vertical stack of layers with form thumbnails.
-`live trace` draws the real-time trajectories of node outputs; clicking a layer selects its
-card; driven inlets show their drivers' values.
+The editor can therefore show an authored structure ahead of the one currently playing.
+Playback indicators report the active structure. A deployment failure is shown in Scenes and
+reported in Shell.
 
-**Command palette** (`⌘K` / `Ctrl-K`) — search by name across parameters (jumps to the knob),
-locks (jumps to the card) and actions. With a block selected it offers `width` / `height`;
-with a tree node, `weight`.
+## Cycles
 
-**Keymap editor** — every action with its current combo; click to rebind, reset to default.
-See [[Keyboard]].
+A cycle supplies one value per scene pass. Supported numeric targets include preset and deck
+parameters, parameter locks, ramp shape fields, func fields and harmonic-arm notes or degrees.
+Their context menu opens **Cycle…** beside the target.
+
+A cycle contains 2–16 values. The active entry advances modulo its length. Without a playing
+pass, the editor shows the first entry. `+` copies the last entry; `−` removes the last entry.
+Removing the cycle retains its first value. Closing the floating editor preserves the cycle.
+Editing a displayed active value changes that entry.
+
+See [[Keyboard|Keyboard]], [[Windows|Windows]] and [Value
+Composition](Value-Composition.md).
