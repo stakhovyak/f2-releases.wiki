@@ -1,143 +1,186 @@
 # Tree Operators
 
-Five containers. Each takes the window of loop phase its parent gave it and divides that
-window among its children. That is the entire semantics of time in F2.
+A tree distributes a scene row's loop window among its nodes and blocks. Each child receives
+a window according to its parent's operator.
 
-| operator | name | what each child gets |
+| Operator | Windows | Child weight |
 |---|---|---|
-| `~q` | seq | an **equal** share of the parent window, in order |
-| `~w` | wseq | a share **proportional to its weight**, in order |
-| `~c` | par | the **whole** parent window — all children at once |
-| `~r` | rand | **one** child per iteration, equal odds; the rest get no window |
-| `~rw` | wrand | **one** child per iteration, odds by weight |
+| sequence | Consecutive windows in authored order | Relative duration, at least 0 |
+| order | Consecutive slots with a drawn child arrangement | Stickiness to the authored position, 0–1 |
+| parallel | Every child receives the whole window | Priority to lead, at least 0 |
+| choice | One child receives the whole window | Selection weight, at least 0 |
 
-A block reference is a leaf: it takes its window and splits it evenly across its columns
-(see [[Blocks and Cells|Blocks-and-Cells]]).
+A block divides its received window into equal column steps.
 
----
+## Sequence
 
-## `~q` — sequence
+Children play in authored order, with durations proportional to their weights. Equal weights
+give equal windows. A 1:3 sequence in a four-beat window gives its children one and three beats.
+Weight 0 gives no window to that child.
 
-The non-opinionated divider. `n` children, `1/n` of the window each, left to right.
+Each iteration's split is prepared in advance. A live weight edit affects the first iteration
+whose split has not been fixed, normally one to two loops later. Its notes and modulator
+windows use the same split.
 
-`~q(A, B, C, D)` over a 4-beat loop gives each child one beat. Nest it and the division
-compounds: `~q(A, ~q(B, C))` gives A two beats, B one, C one.
+## Order
 
-Use `~q` when you want a form — intro / body / turnaround — rather than a rhythm. The rhythm
-lives in the widths of the blocks underneath.
+An order has one duration slot per child. Slot weights determine consecutive window lengths;
+the draw places one child in each slot on every iteration.
 
----
+Child stickiness controls attachment to its authored position. At 1 for every child, the
+arrangement remains authored order. At 0, a child's ordering key is distributed across the
+whole order. Intermediate values produce reflected position jitter with spread
+`1 / (2 × stickiness)`, followed by sorting. Mixed stickiness does not give every child equal
+odds for every slot.
 
-## `~w` — weighted sequence
+The draw is deterministic for a row, scene, iteration, structural epoch and node. Each order
+has its own random stream. A child carries its subtree, modulation, deck and output routing
+into its assigned slot.
 
-The same left-to-right split, but proportional to each child's weight.
+Switching sequence to order moves duration weights into slots and restores saved stickiness,
+or 1 when none is stored. Switching back restores duration weights and retains stickiness
+for a later switch. These conversions preserve the current random epoch and affect the next
+unfixed iteration.
 
-`~w` with weights `1:3` over a 4-beat loop gives the first child `[0, 0.25)` — one beat — and
-the second `[0.25, 1)` — three beats.
+## Parallel
 
-This is where non-obvious meter comes from. Weights `3:3:2` over a loop is the tresillo. `2:3`
-is a five against the loop. Because the weights divide *phase* rather than counting beats,
-they stay exact at any loop length and any tempo, and a weight of 7 against 5 is no harder
-than 1 against 1.
+All children receive the same window. Blocks with different widths supply different
+subdivisions over that shared span. Rows inside one block share its column grid; scene rows
+have independent loop lengths.
 
-Weights are editable per node, and they are **readable at roll time from a channel** — see
-`~rw` below.
+### Leaders
 
----
+A weighted parallel can share a decision among its direct children. Eligible leaders are:
 
-## `~c` — parallel
+- a choice, supplying its chosen child;
+- an order able to move, supplying its arrangement;
+- a weighted parallel with its own leader, relaying that value;
+- a data block whose first row supplies a value.
 
-Every child gets the **whole** parent window. They all happen, together.
+Equal weights across all children give no leader. Otherwise, the eligible child with the unique
+greatest positive weight leads. A tie among eligible children or all zero weights gives no
+leader. Sound blocks and sequences supply no decision.
 
-### Why this is not the same as block height, and not the same as another scene
+Other direct choices and orders follow the leader. A choice clamps the received index to its
+children; an order uses the received rotation or arrangement. Followers use that decision
+even when their own weights or matrix would choose differently. Data blocks never follow.
 
-Three ways to get two things at once, and they differ in what they can express:
+A data leader supplies its raw number. Followers take `floor(value)` and clamp it to their
+valid child indices. Values 0, 1 and 2 select the first, second and third child. The data
+block's
+range normalization does not change this selection.
 
-- **Block height** — lanes share the block's column grid. Lane 2 column 3 starts exactly when
-  lane 1 column 3 starts. You get simultaneity on one subdivision.
-- **Another row / scene** — genuinely independent, with its own loop length `dur`. Polymetric,
-  but the two do not share a scope path, so a modulator at the top of one cannot reach into
-  the other except through a named channel.
-- **`~c`** — the children share a **window** but not a **subdivision**. Two blocks of width 3
-  and width 4 under one `~c` are a 3:4 polyrhythm over the same span, and they are *inside the
-  same scope path*: a modulator declared on the `~c` node has one window covering both, and a
-  block-scope modulator on either one is ranked against it by the usual rule.
+The canvas and node editor mark the leader. During playback, the reported upcoming roll
+supplies driven weights and decisions. Before such a report, the authored weights determine
+the preview. A weight edit may therefore precede the corresponding playing decision.
 
-That last property is the reason `~c` exists. Polyrhythm from separate rows is easy; polyrhythm
-that shares a modulation scope is not, and it is what makes a phasing patch tractable —
-one ramp over the `~c` node sweeps both grids at once while each keeps its own count.
+## Choice
 
-Coprime widths are the productive case: 3 against 4 realigns every 12 slots, 5 against 7 every
-35. Equal widths under `~c` are simply layers, which block height does more cheaply.
+One child receives the entire window. The other branches have no active windows for that
+iteration. A zero weight excludes a child from the choice's own draw.
 
----
+Choice is deterministic for the row, scene, iteration and structural epoch. A structural
+restart changes the epoch. A fixed choice remains unchanged for its prepared iteration.
 
-## `~r` — random
+### Transition matrix
 
-One child per iteration, chosen with equal odds. The unchosen children get **no window at
-all** — their modulators do not exist this iteration, not "exist at zero". See
-[[Philosophy]] §1 and [[Randomness]].
+The matrix weights transitions from the previous child to the next. After child `i`, child
+`j` has weight `weight[j] × matrix[i,j]`. An unset entry is 1; 0 forbids the transition.
+The editor shows previous children as rows and next children as columns.
 
----
+| Template | Matrix |
+|---|---|
+| cycle | Each child advances to the next, wrapping at the end |
+| sticky | Diagonal entries are 4 |
+| ping-pong | End children return inward; interior children choose adjacent neighbours |
+| clear | All transitions use the default multiplier 1 |
 
-## `~rw` — weighted random
+An exact A B C B A sequence requires separate states for the two visits to B. Structural
+ping-pong adds another reference to the middle block and connects those states cyclically.
+It is available when the middle child is a block reference and enters on a structural boundary.
 
-The same, with odds proportional to weight.
+A child moved elsewhere in the tree retains dormant matrix entries. Returning the same child
+restores them. Deleting it removes the entries. Templates and Clear replace dormant entries
+as well. Connections targeting a departed child's matrix entries are removed.
 
-`~rw(X:3, Y:1)` plays X three iterations in four, on average — but "on average" understates
-it, because the roll is **deterministic**: it is a seeded function of `(row, scene, iteration,
-epoch)`, so the same document produces the same sequence of choices every time. Bump the
-epoch (a structural restart) and the dice are re-rolled.
+Previous-choice state advances only when the node is reached. It pauses inside an unchosen
+branch. The first visit after launch or an epoch change uses child weights alone.
 
-**Weights can be modulated.** At roll time a branch's weight is read from the channel
-`<branch>/#weight` when such a channel exists, and falls back to the static tree weight
-otherwise. Point a modulator at that channel and the odds become a shape: a ramp over the loop
-makes a branch that grows likelier as the loop proceeds.
+## Places
 
-A choice, once computed for an iteration, is **frozen**: what has already been announced to
-the audio player is not re-rolled when you turn a knob mid-loop.
+Sequences and orders have a modulator place for every child position. The place remains at
+its position when children move. Under an order, it applies to whichever child occupies that
+slot on the current iteration.
 
----
+Places hold ramps and funcs and rank between the container and seated child. Inserting a
+child creates an empty place; removing a child removes its place. Choice and parallel retain
+these places dormant. See [[Scopes|Scopes#place]].
 
-## Variants
+## Structural modulation
 
-The tree is compiled **in advance** into **variants**. A variant is a complete resolution of
-every `~r` / `~rw` choice, and its body is a flat list of **segments**: a cell, an interval
-`[t0, t1)` of loop phase, and the already-computed windows of every scope on its path.
+Weights, stickiness, order slot durations and matrix entries accept arms. Start from a source's
+μ button and assign the numeric field. A completed ordinary assignment ends the aim; Shift
+keeps the source selected. Each connection has its own mapping.
 
-At run time the tree is not traversed. Active segments are found by binary search over phase.
+The upcoming iteration samples these values when its roll is fixed, usually one iteration
+in advance and earlier for very short loops. Subsequent changes affect an unfixed roll.
+Rest handling controls a source contribution when its window is closed at sampling time.
 
-A variant's weight is the product of its choices' normalised weights. Full enumeration is
-capped at 64 variants; beyond that the concrete choice vector is resolved lazily with a cache,
-and the semantics are identical either way.
+Choices, orders and weighted-parallel decisions also act as sources. Their μ control is in
+the node editor, and they appear in an arm's source list. For structural targets, a decision
+comes from the preceding decided roll. For ordinary parameters, it follows the playing
+node's decision during its window. Decision indices are normalized by the child count.
 
----
+Sequence/order conversion moves duration-weight connections to slot connections and back.
+Inserting or removing children updates slot addresses. Moving a child to another parent
+removes connections to its former structural fields.
 
-## A worked example
+## Node editing
 
-Loop `dur = 32` beats. The tree:
+The tree editor contains the operator, its own parent weight, child weights, applicable slots
+or matrix, modulators and Out. The root has no parent weight. An operator change retains
+settings that can become active again when switching back.
 
-```
-~c( block A  (16 cells)
-  ‖ ~w( ~rw(X:3, Y:1), block B )  weights 1:3 )
-```
+**Delete with its children** removes the subtree. **Unwrap** removes only the container and
+places its children in the parent. Blocks without any remaining reference leave the document.
+Marquee selections can be wrapped into a container; see
+[[Blocks and Cells|Blocks-and-Cells#selection-and-movement]].
 
-- **block A** gets the whole loop `[0, 1)`; each of its 16 cells gets `[i/16, (i+1)/16)` — 2
-  beats.
-- **`~w` 1:3** splits the loop: first child `[0, 0.25)`, second `[0.25, 1)`.
-- **`~rw(X, Y)`** occupies the whole of the first child. The branch chosen this iteration gets
-  all of `[0, 0.25)` — 8 beats. The other gets nothing.
-- **block B** occupies `[0.25, 1)` — 24 beats.
+## Deck and bands
 
-Two variants. The one containing X has weight 0.75, the one containing Y has 0.25. A modulator
-declared on X's container has the window `[0, 0.25)` in the first variant and **does not
-exist** in the second.
+Every container and sound block owns a processor deck, initially empty. The deck processes
+the sum of audio routed through that scope, before its parent deck or final destination.
+Selecting the node shows its deck; selecting a block frame shows the block deck.
 
----
+A container's **LANE** module sets one, two or three frequency bands. One lane is full range;
+two expose LOW and HIGH; three expose LOW, MID and HIGH. Crossover controls cover 20–20000 Hz.
+The node's combined input feeds these bands, independently of its child count or operator.
 
-## Node properties
+Each band has a separate effect chain. The band outputs are summed before the common **ALL**
+chain. Selecting a tab changes the displayed chain; it does not change playback. Adding a card
+puts it in that chain. Reducing the lane count keeps unavailable band cards dormant.
 
-Every tree node carries: its operator, its **weight** (used by the parent's `~w` / `~rw`), and
-its own modulators and locks at **node scope**. A block reference carries a weight too.
+See [[Decks|Decks]] for processing and modulation rules.
 
-See also: [[Windows]], [[Scopes]], [[Randomness]], [[Blocks and Cells|Blocks-and-Cells]].
+## Out
+
+The final section of node and sound-block settings contains **rack buses** and **custom buses**.
+Click a destination to set it; click it again to clear the selection and inherit the parent.
+The custom row's `+` accepts a bus name.
+
+- A root output supplies the scene's inherited destination.
+- A container output redirects the audio routed through that container.
+- A block output belongs to its tree reference; the block editor changes its first reference.
+- An explicit child output exits the parent's deck path.
+- With no explicit output, audio reaches the rack's default output.
+
+Several sources routed to one custom bus are summed. A custom audio bus reaches sound through
+an active reader routed to an output; declaring a bus or adding an inactive receiver does not
+monitor it. The Buses sidebar manages the shared bus names and their control and audio uses.
+See [[Routing|Routing]] and [[Rack|Rack]].
+
+The canvas labels explicit destinations and inherited destinations distinctly. Data blocks
+have no audio output.
+
+See [[Blocks and Cells|Blocks-and-Cells]], [[Data Blocks|Data-Blocks]],
+[[Randomness|Randomness]] and [[Windows|Windows]].
