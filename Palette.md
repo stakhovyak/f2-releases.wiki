@@ -1,127 +1,79 @@
 # Palette
 
-The right sidebar: preset tiles on top, the selected preset's editor below.
+The Palette contains preset tiles with two-letter identifiers, an uppercase first letter,
+and a preset colour. Presets are shared by every row and scene that uses them.
 
-A **preset** is an instrument plus everything that decides how it is voiced and articulated.
-It is a **global object** — one for every row and scene that uses it — so editing a preset
-edits it everywhere. Its modulators get a copy in every row, and those copies are linked into
-cross-row chains automatically.
+## Selection and creation
 
----
+The `+` tile creates a preset from the built-in library or a project SynthDef. Click a tile
+to select its preset and show its card chain. Shift-click selects several tiles without
+changing the displayed deck.
 
-## 1. Creating a preset
+A tile's context menu provides its colour and preset actions. Duplicating a preset creates
+an independent variant. Editing a shared preset changes every use of it; cell and block
+scope settings provide local overrides.
 
-The `+` tile. Then:
+## Voices and articulation
 
-**Instrument** — a unit from the built-in library ([[Synth Modules|Synth-Modules]]) or a
-SynthDef from your project's `Synths/` ([[Writing Synths|Writing-Synths]]). A preset can also
-be a **chain of cards** rather than a single unit; see [[Card Chains|Card-Chains]].
+The preset's Scope editor exposes voice count, articulation and modulation-window tail.
+Voice count is **1 to 16**. Successive notes use the available voice slots; insufficient
+slots cause voice stealing. Releasing notes can overlap fresh notes while slots remain.
 
-**Colour** — right-click a tile. Colour is the preset's identity on the canvas: cells are
-drawn in it and it carries through to the scope bus. Pick colours you can tell apart at a
-glance, because the canvas is the densest surface in the interface.
+| Articulation | Gate behaviour |
+|---|---|
+| RE-ATK | Each note re-attacks; its duration and legato value determine gate length. |
+| LEGATO | The gate closes shortly before the next boundary and reopens for the note. |
+| HOLD | Touching notes of the same preset and musical lane continue one gate. |
 
-**Output buses** — which rack buses this preset's voices write to. Toggles; every selected bus
-receives the signal. A preset with no bus selected writes to the main output. See [[Rack]].
+HOLD can continue across sequential blocks and loop boundaries. Block rows and parallel
+branches form separate lanes. Gaps end a held run. A Sampler follows that merged gate,
+so each touching cell does not restart its playhead.
 
-Click a tile to select, shift-click to multi-select.
+Changing the voice count is structural. A continuing held note can retain its existing
+pool until a fresh onset. See [[Polyphony|Polyphony]] for stacking and allocation limits.
 
----
+## Stack and spread
 
-## 2. Voices
+**Copies** sets 1 to 8 layers per voice. One copy is the unstacked setting. Copy count is
+structural; each copy receives the same note and gate.
 
-The size of the preset's voice pool, 1…5.
+A spread provides a named table with one value per copy, each from -1 to 1. Its targets are
+parameters of this preset. Each target has an amount and a centred or upward direction.
+The target knob displays the resulting copy positions. Spread values and amounts are live.
+Changing the copy count resets the values to an evenly spaced distribution.
 
-Voices are **persistent nodes**, not spawned per note. A cell's event takes a voice from the
-pool, maps its modulatable arguments onto the per-cell buses and gates it. Three consequences:
+A preset modulator can target one spread copy value. Spreads cannot target another preset,
+a deck or a rack effect. See [[Polyphony|Polyphony#spread]].
 
-- **No birth race.** A parameter reads a bus that is already filled with its base value, so
-  there is no click at the onset from a control that arrived late.
-- **Bounded node count.** At most `voices × presets` nodes, whatever the density.
-- **Round-robin.** Successive cells take successive voices, which is what lets one cell's
-  release overlap the next cell's attack.
+## Window tail
 
-Voice count is **structural**: changing it rebuilds the pool on the next trigger.
+**Window tail** is a non-negative duration in beats, editable in increments of 0.01. Zero
+adds no tail. It changes modulation lifetime independently of the instrument's gate and audio
+release. Overlapping preset notes retain separate modulation instances.
 
-One voice is one note. For a chord, use [[Harmony]] — one preset bound to a harmony voice
-plays one note of it, and several presets make the chord.
+Ramp ENV has its own release duration in beats. Its body follows the original source window
+or span, and its release continues after that body closes. WIN+n does not extend that ENV
+release again. See [[Windows|Windows]] and [[Forms|Forms]].
 
----
+## Preset editing
 
-## 3. Articulation
+The Scope editor provides voices, stack and spread, module routing and the preset's
+modulator rails. Empty modulator rails begin collapsed; insertion separators add cards.
+The deck holds the instrument and processor controls. Modulated knobs display their live
+values and available voice or copy markers.
 
-Three modes, cycled by the button. The mode is **only** the moment of the gate-off relative to
-the cell boundary; everything else follows from that.
+The module settings provide named audio output, external inputs, an optional control gate
+and telemetry. Tree **OUT** selects the route to rack or custom buses for the corresponding
+branch. A preset's own named output also supports audio connections between instruments.
 
-| mode | gate-off | character |
-|---|---|---|
-| **RE-ATK** | *before* the next onset — a gap of `dur × 0.85` | a clean re-attack with air around it; percussive, staccato |
-| **LEGATO** | just *before* the boundary | the envelope retriggers every cell but with no audible silence; sustaining synths do not stick |
-| **HOLD** | just *after* the boundary | the adjacent cell of the same preset arrives first and cancels it → **one merged gate** across the whole run |
+A custom input on a preset processor follows that preset's active gate. A declared custom
+bus can carry audio and control values independently. See [[Channels|Routing]].
 
-**HOLD is the one with structural consequences.** A run of adjacent cells of the same preset —
-adjacent in time, across the tree and across the loop boundary — becomes one gate. The
-release comes only at a rest (`density = 0`) or at a boundary with a *different* preset.
+## Deletion and undo
 
-Its modulation window merges to match: a preset ramp runs **one arc across the whole run**
-rather than restarting in each cell ([[Windows]] §4). And because a merged run is one trigger,
-a `dice` form at preset scope deals **once per run**.
+Deleting a preset clears its cells and updates palette references throughout the session.
+Harmony assignments and affected audio-input references are updated with it. Inputs still
+served by another writer remain connected. Undo restores the preset and affected references
+as one operation.
 
-If you want per-cell gestures inside a held run, put them at cell scope — cell windows are
-unaffected by the merge.
-
----
-
-## 4. `WIN+n` — the modulation tail
-
-Next to the articulation button: **0 · ¼ · ½ · 1 · 2 beats**.
-
-Extends the preset's **modulation** window past the cell gate, so window phase 0→1 stretches
-over gate + tail and a ramp finishes inside the release instead of being cut at note-off. The
-preset's next onset cuts the tail. It is a live edit — no redeploy.
-
-It does **not** hold the note. That is what `HOLD` is for.
-
-Full description: [[Windows]] §3.
-
----
-
-## 5. The preset editor
-
-**Parameter knobs** — every numeric parameter of the instrument. A knob with an indicator dot
-is being modulated right now, and the ghost repeats the live trajectory. Clicking a knob's
-*label* opens the param inspector and the LockGraph ([[Tensor]]).
-
-Right-clicking a knob edits its **range** (`paramRange`) — the working span the knob and every
-modulator swing are expressed in. Widening it is also what a swing drag past the edge does
-automatically ([[Routing]]).
-
-**Waveform** — for sample-based instruments, the loaded sample with its markers and live
-playheads.
-
-**Param locks** — the preset's own modulators: the preset scope bus, the creation buttons
-(`+fx`, `+ramp`, `+fx ramp`, `+lock ramp`, `+func`) and the cards. Preset func gates declared
-here are available as `⇢ target` destinations from any scope of any row. See [[Modulators]].
-
-**Module section** — ports, the channel gate and telemetry:
-
-- **out → port** writes this preset's voices into a named audio port, one slot per voice;
-- **…In args** read a writer's port (voice k ⇄ slot k);
-- **gate ←** replaces the cell-driven gate with a channel (`bus:` / `m:` / `sc:`): the voices
-  persist and the cells only carry parameters and windows. If the source disappears the engine
-  sends 0 and the gate shuts;
-- **tel** publishes this preset's telemetry as an `sc:<name>` channel.
-
-Ports are described in [[Synth Modules|Synth-Modules]] §7.
-
----
-
-## 6. Presets are global
-
-Worth repeating because it catches everyone once: editing a preset — a knob, a card, a
-modulator — acts in **every** row and scene where that preset appears. If you want two
-variants, duplicate the preset. The canvas gives you per-cell and per-block overrides
-([[Scopes]]) for everything that should differ locally.
-
-See also: [[Card Chains|Card-Chains]], [[Synth Modules|Synth-Modules]], [[Modulators]],
-[[Harmony]].
+See also: [[Card Chains|Card-Chains]], [[Harmony|Harmony]], [[Scopes|Scopes]].
