@@ -1,112 +1,110 @@
 # Forms
 
-A **form** defines a source modulator's value as a function of window phase `t ∈ [0, 1)` and
-the `from` / `to` bounds. Parameters are read from the inlets of the same names, and every one
-of them is modulatable ([[Modulators]] §3).
-
-Because forms are functions of *window* phase, the same form is a slow sweep on a whole-loop
-window and a click-gesture on one cell. See [[Windows]].
-
----
+A ramp form maps its window phase and `from`/`to` bounds to a control value. `span` distributes
+that phase across successive onsets. Writers into `phase` follow the inlet composition rules.
 
 ## Continuous
 
-**`lin`** — linear from → to.
+| Form | Behaviour |
+|---|---|
+| `lin` | Linear interpolation from `from` to `to`. |
+| `exp` | Exponential interpolation; a zero `from` value uses 0.001. |
+| `log` | Fast initial movement followed by a cubic approach to `to`. |
+| `sin` | Cosine ease-in-out between the bounds. |
 
-**`exp`** — exponential, `from · (to/from)^t`. A `from` of 0 is substituted with 0.001. This
-is the one to use for frequency and time parameters, where linear interpolation sounds wrong.
+## ENV
 
-**`log`** — saturating: `from + (to−from)·(1 − (1−t)³)`. Fast start, smooth approach to `to`.
+`env` provides ADSR, AHDSR, AR, AD, PLUCK, SHOT and SEGS. Its stage controls follow the
+reusable synth ENV family. Modulation body stages use window fractions; release uses beats.
 
-**`sin`** — cosine ease-in-out between from and to; half a cosine period.
-
-**`env`** — a four-segment envelope with **fixed phase breakpoints**:
-
-| segment | phase | value |
+| Shape | Body | Closure |
 |---|---|---|
-| attack | 0 – 0.15 | from → `peak` |
-| decay | 0.15 – 0.4 | `peak` → `susl` |
-| sustain | 0.4 – 0.7 | `susl` |
-| release | 0.7 – 1 | `susl` → from |
+| ADSR | Attack, decay to sustain, hold. | Release from the current value. |
+| AHDSR | Attack, hold at peak, decay to sustain, hold. | Release from the current value. |
+| AR | Attack, hold at peak. | Release from the current value. |
+| AD | Attack and decay, with optional looping. | Body ends without a separate release. |
+| PLUCK | Attack and shaped decay. | Gate release from the current value. |
+| SHOT | Fade-in, hold and fade-out. | Body ends without a separate release. |
+| SEGS | Drawn points before the R boundary. | Drawn points after R, over rel beats. |
 
-`peak` defaults to `to`, `susl` to the midpoint. The proportions are fixed *relative to the
-window*, so this is an envelope that always fits its slot — unlike a synth's ADSR, which is in
-seconds.
+**Analog** uses fixed curves. **Digital** and **Relative** expose adjustable stage curves;
+Relative evaluates like Digital. Drag a curve diamond vertically to bend its
+stage. Round handles edit stage endpoints. SEGS opens the shared point editor; moving R
+changes the body/release split while preserving the drawn points.
 
-**`drift`** — wandering around the middle of the range: the sum of two incommensurate sines
-with coefficients 0.3 and 0.2, density set by `speed`. It does **not** progress from → to;
-those only set the range.
+### Timing and levels
+
+- `atk`, `hold`, `dec`, `fadeIn` and `fadeOut` are fractions of the body.
+- Durations whose sum exceeds one scale together to fit the body.
+- `susl` is a level in the `from`/`to` range.
+- `rel` is an independent duration in beats.
+- `releaseAt` is the normalized SEGS body/release boundary.
+- `atkC`, `decC` and `relC` control stage curvature where the model exposes them.
+
+Defaults are attack 0.1, hold 0.1, decay 0.15 and release 0.25 beats. Sustain defaults to the
+midpoint of `from` and `to`. Digital attack, decay and release curves default to 0, -4 and -4.
+
+### Release
+
+The body follows the original source window, including merged HOLD runs and excluding
+`WIN+n`. Early note-off and audio-gate overlap do not move that boundary. At closure,
+release begins from the actual current output, including closure during attack or a span
+slice. Release requires no `WIN+n` and consumes no additional span step.
+
+Polyphonic preset voices retain their own releases while later voices begin. An ordinary
+non-polyphonic onset replaces its preceding release. A release keeps modulation and its
+connected deliveries alive; it triggers no extra note. Completion, stop and voice retirement
+remove that contribution. See [[Windows]].
 
 ## Oscillating
 
-**`lfo`** — a morphable oscillator. `rate` periods per window; `morph` drives the shape
-continuously sine (0) → triangle (0.5) → square (1), all three phase-aligned; `from`/`to` is
-the swing.
-
-Note `rate` is **periods per window**, not Hz. An lfo at rate 4 on a block window gives four
-cycles across that block whatever the tempo — which is the point.
+`lfo` runs `rate` periods per window. `morph` blends phase-aligned sine at 0, triangle at 0.5
+and square at 1. Bounds set the output excursion. Rate follows window length and tempo.
 
 ## Stepped
 
-**`step`** — a staircase of N equal steps from → to, `N = hold` (minimum 2). Step *i* is
-`from + (to−from)·i/(N−1)`.
+`step` divides the window into N equal time intervals and produces N levels from `from` to
+`to`. N comes from the steps control, with a minimum of two.
 
-**`slew`** — the same staircase with each edge cosine-smoothed over the first quarter of the
-step.
+`slew` traverses the same levels with a cosine transition over the first quarter of each
+interval between levels.
 
 ## Stochastic
 
-**`rand`** — N steps per window (`N = rate`, minimum 4); each step's value is a hash of the
-**step number**. Crucially, **`rand` does not depend on the iteration**: the pattern is
-identical every loop. It is the "fixed random picture" form.
+| Form | Signal | Controls |
+|---|---|---|
+| `rand` | A seeded random value at each step. | Rate, minimum four steps. |
+| `dice` | A seeded stepped pattern using its own deal. | Rate, minimum one step. |
+| `drift` | A smooth sum of two seeded sine phases. | Speed. |
 
-**`dice`** — N independent rolls per window (`N = rate`, minimum 1), each a deterministic
-function of the iteration seed and the step number. Unlike `rand` the pattern **re-deals every
-iteration**, while staying reproducible and identical across every component of the system.
-The `seed` inlet replaces the iteration seed ([[Randomness]]); with `span > 1` the pattern
-stretches and re-deals once per span iterations.
-
-> **Choosing between them.** `rand` when you want a picture that repeats every cycle — a
-> stable "programmed" pattern. `dice` when you want a fresh but reproducible deal every loop —
-> a live breakbeat slicer.
-
-### When dice deals
-
-Once per trigger in its scope. On a preset with articulation `hold`, a merged run of adjacent
-cells is **one** trigger, so the deal happens once per run rather than once per cell
-([[Windows]] §4).
-
----
+All three use the modulator's deal. Their outputs differ for the same seed through their
+form-specific construction. An explicit seed pins the pattern. At span 1, generated deals
+depend on loop iteration and source onset. HOLD through a loop boundary can receive another
+deal without an onset. For span greater than one, the onset group supplies the shared deal
+across its N slices. See [[Randomness]].
 
 ## Exact formulas
 
-For `t ∈ [0, 1)` and `s = to − from`:
+For phase `t` in `[0, 1)` and `s = to − from`:
 
-| form | value |
+| Form | Value |
 |---|---|
 | `lin` | `from + s·t` |
-| `exp` | `from · (to/from)^t` — `from = 0` substituted with 0.001 |
+| `exp` | `from · (to/from)^t`, using 0.001 for zero `from`. |
 | `log` | `from + s·(1 − (1−t)³)` |
 | `sin` | `from + s·(0.5 − 0.5·cos(πt))` |
 | `lfo` | `from + s·osc((t·rate) mod 1, morph)` |
-| `step` | `from + s·⌊t·N⌋/(N−1)`, `N = hold ≥ 2` |
-| `slew` | as `step`, edge cosine-smoothed over the first quarter step |
-| `drift` | `from + s·(0.5 + 0.3·sin(t·v·π) + 0.2·sin(t·v·2.3π + 1))` |
-| `rand` | `from + s·hash(⌊t·N⌋)`, `N = rate ≥ 4`, hash independent of iteration |
-| `dice` | `from + s·roll(seed, ⌊t·N⌋)`, `N = rate ≥ 1`, seed from the iteration |
-| `env` | piecewise: 0–0.15 attack · 0.15–0.4 decay · 0.4–0.7 sustain · 0.7–1 release |
+| `step` | `from + s·floor(t·N)/(N−1)` |
+| `rand`, `dice` | `from + s·roll(deal, stepIndex)` with form-specific seed handling. |
+| `env` | Selected body contour followed by its independent release. |
 
-`osc(φ, m)` is the phase-aligned sine → triangle → square morph. `roll` is a 32-bit avalanche
-mix of (seed, step number), uniform on [0, 1).
+Data-row `line` interpolation uses the linear form; `smooth` interpolation uses cosine
+easing. See [[Data Blocks|Data-Blocks]].
 
----
+## Preview
 
-## The preview is the engine
+ENV displays its body and release separately. The SPAN view numbers the displayed onset
+slices. Live markers and retained traces come from observed output. Random scopes display
+the output range and observations as playback proceeds.
 
-Form thumbnails and the preview at the bottom of a card are computed by **the same code** the
-engine runs. The preview is the exact trajectory, not an approximation.
-
-The one exception: for `dice` the preview uses seed 0, so the picture shows the *character* of
-the steps rather than the concrete deal of any particular iteration.
-
-See also: [[Modulators]], [[Func]], [[Randomness]].
+See also: [[Modulators]], [[Func]], [[Randomness]], [[Windows]].
