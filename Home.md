@@ -39,7 +39,7 @@ uses an installed SuperCollider language, `sclang`.
 <tr>
 <td width="50%" valign="top">
 
-### ◷ &nbsp;Time and structure
+## Time and structure
 
 <b>1.</b> <a href="Philosophy">Philosophy</a> — the sequencing model<br/>
 <b>2.</b> <a href="Blocks-and-Cells">Blocks and Cells</a> · <a href="Tree-Operators">Tree Operators</a> — how a loop is divided<br/>
@@ -49,7 +49,7 @@ uses an installed SuperCollider language, `sclang`.
 </td>
 <td width="50%" valign="top">
 
-### ⑂ &nbsp;Instruments
+## Instruments
 
 Custom SynthDefs expose parameters and named presets. Unit generators support structural
 menus with up to 64 variants per unit.
@@ -58,25 +58,31 @@ menus with up to 64 variants per unit.
 <a href="Synth-Modules">Synth Modules</a> — the built-in library<br/>
 <a href="Card-Chains">Card Chains</a> — a preset is a strip of cards<br/>
 <a href="Writing-Effects">Writing Effects</a> · <a href="Rack">Rack</a>
-
+<br/>
+<br/>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### ⚙ &nbsp;Diagnostics
+## Diagnostics
 
 <a href="Diagnostics">Diagnostics</a> — sound, modulation, project loading and recording<br/>
 <a href="Log">Shell</a> — status, logs and recompile controls
-
+<br/>
+<br/>
+<br/>
+<br/>
+<br/>
 </td>
 <td width="50%" valign="top">
 
-### ▦ &nbsp;Runtime
+## Runtime
 
 <a href="Architecture">Architecture</a> — scheduling, audio paths and process roles<br/>
 <a href="Project-Structure">Project Structure</a> — assets, sessions and recordings
-
+<br/>
+<br/>
 </td>
 </tr>
 </table>
