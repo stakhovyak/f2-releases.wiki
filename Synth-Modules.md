@@ -1,253 +1,248 @@
 # Synth Modules
 
-The library that ships in `sc/f2units.scd`: **26 units**, written against the same contract
-your own SynthDefs keep ([[Writing Synths|Writing-Synths]]) and with no privileges over them.
+F2 provides source instruments and processors for [[preset chains|Card-Chains]],
+[[decks|Decks]] and supported nested chains. Sources generate audio. Processors read
+an incoming stage and produce the next stage.
 
-A unit is either a **source** — it makes sound — or a **processor** — it reads the chain and
-transforms it. A preset is a [[card chain|Card-Chains]] of them, left to right; two sources
-side by side are layers, a processor after a source works on it.
+Card knobs are live parameters. Structural choices such as an oscillator model, filter
+family or processing layout take effect when the updated playing program lands.
 
----
+## Source instruments
 
-## 1. What every unit has
-
-Four controls the pool owns, and you never set by hand:
-
-`out` · `gate` · `t_trig` · `i_free`
-
-Then the envelope family `atk dec sus rel curve`, `amp`, `freq` on anything pitched, and
-`telId` / `tel_bus` for telemetry. Beyond that:
-
-- **Every processor** carries the input conditioner `inGain inDamp inSat` and the three-band
-  EQ `eqLo eqMid eqHi eqLoF eqHiF`. Same names, same behaviour, all thirteen.
-- **Every processor** has `chainIn`, read with `In.ar` at no delay and summed into its primary
-  port. That is what makes it a chain card rather than a standalone voice.
-- **Port inputs** (`fmIn`, `srcIn`, `carIn`, `modIn`, `exIn`, `kerIn`, `trigIn`) are bus
-  indices; `−1` means unconnected and mutes that input. They are read with `InFeedback`, so
-  cross-preset loops are legal at the cost of one block of delay.
-
-> **In a chain, a processor's envelope does nothing.** Every processor def reads
-> `Select.kr(chainIn >= 0, [env, 1])`, and `\f2voice` spawns chain cards with `i_free 0`. The
-> five envelope knobs are stored and they sound the moment you play that unit as a preset of
-> its own — which is why the card draws them greyed rather than hiding them.
-
----
-
-## 2. The source cards
-
-Four cards make sound. Three are Bitwig-shaped instruments built by **generators**: their
-menus are structural options (`opts`), so changing one rebuilds the SynthDef and takes effect
-from the next note, while every knob stays live. The control list is identical across all
-variants of a unit, so the card's knobs never jump when you change a model.
-
-### polysynthU — Polysynth
-
-Two identical oscillators → a mixing block → the shared filter → FEG/AEG → output.
-**72 live controls.**
-
-| menu (`opts`) | values | default |
+| Instrument | Main sections | Structural choices |
 |---|---|---|
-| `v1`, `v2` | unison voices per oscillator: 1 · 2 · 4 · 8 · 16 | 1 |
-| `filt` | the eleven filter models (§4) | `poly` |
-| `env` | the seven envelope models (§5) | `adsr` |
+| Polysynth (`polysynthU`) | Two oscillators, blend, sub/noise, filter, filter envelope, amplitude ENV, output | 1/2/4/8/16 unison voices per oscillator; filter and ENV models |
+| Polymer (`polymerU`) | Oscillator, sub, noise, phase modulation, filter, envelopes, output | Sine, Tri, Pulse, Saw, Union, Phase1, Swarm, Bite or Scrawl; filter and ENV models |
+| Sampler (`samplerU`) | Sample and slices, play engine, filter, envelopes, output | Repitch, Cycles, Textures, Spectral or Fragments; single/sliced playback |
+| FM-4 (`fm4U`) | Four operators, modulation matrix, noise, ENV, note and output | PM or linear FM; ENV model |
+| Phase-4 (`phase4U`) | Four phase-distortion oscillators, matrix, filter, envelopes, X-Y editor | Filter and ENV models |
 
-Per oscillator: `oscNPitch oscNOct oscNShape oscNPw oscNSub oscNSubPw oscNSync oscNRetrig
-oscNUnison oscNWidth oscNPan`. Mixing: `blend` (MIX · NEG · WIPE · AM · SIGN · MAX), `mix`,
-`noise`, `hpMode hpFreq hpRes`, `drive`, `pitch`, `glide`, `fb`, `filtFm`. Then the filter
-block, the FEG (`fDec fSus fRel fVel fEnvModel fSubNoise`), the envelope block, and
-`gain pan`.
+### Polysynth and Polymer
 
-### polymerU — Polymer
+Polysynth provides pitch, octave, shape, pulse width, sub, sync, retrigger, detune, width
+and pan for each oscillator. Its blend modes are MIX, NEG, WIPE, AM, SIGN and MAX.
+Shared note controls include pitch and glide.
 
-One **swappable** oscillator slot instead of two fixed ones, plus a sub oscillator, noise and
-phase modulation. **81 live controls.**
+Polymer exposes controls appropriate to its selected oscillator model. Scrawl uses an
+editable cycle shape. Sub, noise, phase modulation, filter feedback, glide, gain and pan
+remain separate controls. Filter feedback includes an audio-block feedback delay.
 
-| menu (`opts`) | values | default |
+### FM-4 and Phase-4
+
+An FM-4 operator provides a frequency ratio, Hz offset, output level, send depth and a row
+of modulation amounts from operators 1 to 4 and noise. A ratio numerator of zero makes
+the Hz control determine its frequency. Turning off an operator removes its modulation
+connections while its output level remains a separate setting.
+
+PM matrix amounts represent phase deviation. FM amounts represent frequency deviation
+relative to the receiving operator. Connections from higher-numbered operators to lower
+ones are immediate; reverse-direction connections use an audio-block feedback path.
+Noise is a modulation source.
+
+Phase-4 adds SAW, SQR, PLS, DBL and RES phase warps, formant, shape, modulation depth,
+stereo detune, pan, retrigger and filter-modulation amounts. Global SHAPE and MOD scale
+the corresponding oscillator settings. Its X-Y editor changes each oscillator's shape
+and modulation depth; the axes follow those controls' ranges.
+
+## Sampler
+
+The sample window provides file selection, start/end and loop markers, slicing and live
+playheads. Waveform and spectrum are alternative display modes. Modulated read and loop
+boundaries display their effective positions.
+
+| Engine | Operation | Main controls |
 |---|---|---|
-| `osc` | `sine` `tri` `pulse` `saw` `union` `phase1` `swarm` `bite` `scrawl` | `union` |
-| `filt` | the eleven filter models | `ld` |
-| `env` | the seven envelope models | `adsr` |
-| `curve` | a drawn point list — the cycle of `osc: scrawl` and the shape of `env: segments` | — |
+| Repitch | Tape-style playback; speed affects pitch | Speed, pitch, direction and loop controls |
+| Cycles | Captured periods with separate time and pitch controls | Character, modulation, harmonics and fundamental |
+| Textures | Granular playback | Grain size, motion, grain envelope and repeats |
+| Spectral | FFT playback and stretch | Onset preservation, formants, harmonic bend and quantization |
+| Fragments | Independently controlled grains | Density/rate, direction, phase dispersion, latch rate and survival |
 
-Nine oscillator models share 22 control roles, because five roles are used by two or three
-models each: `oscShape oscFormant oscFb oscDetune oscSkirt oscWave oscFm oscPwm oscPulse
-oscSaw oscTri oscMode oscModeB oscPw oscPwB oscSkew oscFold oscSync …`. The card relabels
-them per model. Constant controls: `subWave subOct subSync`, `pm`, `noise`, `hpFreq hpRes`,
-`glide`, `legatoOn`, `gain pan`.
+The per-voice grain cap is 16, 32, 64, 128 or 256. Spectral quality selects low, medium,
+high or ultra analysis resolution. Required sample analysis can finish after playback
+starts; spectral output waits for its analysis. Onset, pitch and automatic-beat slicing
+use a division grid while their analysis is pending. Analyzed root falls back to the
+manual root during that interval.
 
-`curve` is a **resource** option: it does not enter the variant name, and the engine resolves
-it into buffers at spawn — the same class of option as the sampler's slice table.
+Slicing modes are divisions, beats, onsets, pitch and manual cuts. Beat slicing uses
+analyzed tempo in Auto mode and file BPM in Manual mode. Beat lengths include straight,
+triplet and dotted divisions. Sample selection, analysis settings and slice-table edits
+can rebuild resources at a playing boundary.
 
-### samplerU — Sampler
+**HOLD** continues the head across touching cells in one merged musical gate. A fresh note
+restarts playback. The `play` position offset (`pos`) remains live, including arm modulation,
+within the current read window. With Freeze enabled, position controls the stationary head.
 
-Five play engines over one phase engine, single or sliced. **92 live controls**, the largest
-unit in the library.
+In sliced playback, **step** selects the active slice. A live change preserves normalized
+position: 40% through the previous slice becomes 40% through the selected slice. The change
+preserves the current envelope phase. A fresh note trigger starts the selected slice anew.
 
-| menu (`opts`) | values | default |
-|---|---|---|
-| `play` | `repitch` `cycles` `textures` `spectral` `fragments` | `repitch` |
-| `sl` | `single` `sliced` | `single` |
-| `freeze` | `off` `on` — the playhead is handed to the `pos` knob | `off` |
-| `rootMode` | `manual` `analyzed` | `manual` |
-| `grains` | the per-voice grain cap: 16 · 32 · 64 · 128 · 256 | 64 |
-| `qual` | `low` `medium` `high` `ultra` (spectral FFT size) | `medium` |
-| `slicing` | `div` `beats` `onsets` `pitch` `manual` | `div` |
-| `bpm` | `auto` `manual` | `auto` |
-| `filt` / `env` | the shared blocks | `poly` / `ahdsr` |
+Repitch uses a 3 ms crossfade between readers for live step changes. A reader is reassigned
+when its contribution reaches zero. Faster requests can combine into the latest pending
+selection. The next transition uses the current relative position. Loop crossfade separately
+controls transitions at the loop boundary.
 
-Resource options (not part of the variant name, resolved into buffers at spawn): `sample`,
-`cuts`, `slices`, `beatLen`, `onsetSens`, `pitchSens`, `curve`.
+SHOT uses the sample read window as its body duration. Its fades remain editable. Freeze
+is unavailable with SHOT. Other envelope modes retain their own gate or trigger semantics.
 
-The engines differ in what `speed` means. **Repitch** — speed changes pitch, as tape does.
-**Cycles** — periods are captured and replayed, so speed is independent of pitch; `cycChar`,
-`cycMod`, `cycHarm`, `fund`. **Textures** — granular, with `grainSize`, `motion`, `grainEnv`,
-`repeats`. **Spectral** — an FFT stretch with `preserveOnsets`, formant processing
-(`formantOn formantShift formantAmt relFormant`) and harmonic bending
-(`harmBend harmQuant harmQuantAmt key scale`). **Fragments** — up to 256 grains per voice,
-each with its own rate, direction, position and size (`density`/`grainRate`, `grainDir`,
-`phaseDisp`, `latchRate`, `grainSurvive`).
+### Additional sources
 
-Spectral needs **sc3-plugins**. Checked once at load (`\PV_PlayBuf.asClass.notNil`); without
-it the generator builds a `Warp1` fallback and posts a reduced-capability warning.
+| Source | Main controls |
+|---|---|
+| Sub (`subU`) | Drive, pitch-envelope amount and decay, click |
+| Chip (`chipU`) | Wave, pulse duty, bits, sample rate, filter, arpeggio and vibrato |
+| Harmonic (`harmU`) | Harmonic count, slope, odd balance, stretch and shimmer |
+| Pad (`padU`) | Detune, width, sub amount, movement and tone |
+| Grain (`grainU`) | Sample, read position, pitch, mode, grain rate/size/jitter/spread/envelope |
+| Chaos (`chaosU`) | Chaos, rate and blend |
+| Stochastic (`stochU`) | Density, probability and decay |
+| Noise (`noiseU`) | Crackle, resonance and pitch sweep |
+| FM Oscillator (`fmOscU`) | Ratio and external FM depth |
+| PM Oscillator (`pmOscU`) | Ratio and external PM depth |
 
-Each voice publishes its playhead over `/f2_head`, which is what the waveform display draws.
+These sources retain their applicable envelope and output controls. Grain, Chaos,
+Stochastic and Noise also retain their source-specific three-band timbral EQ.
 
-### grainU — Tape
+## Processors
 
-Kept as a first-class source card rather than folded into the Sampler: the tape-motor and
-slicer workflow has no Sampler counterpart yet.
+The **IN** block exposes available audio ports and gain, damping and saturation.
+**OUT** exposes output level, dry/wet mix where available, and device-specific wet controls.
+Shared equalization is provided by the standalone EQ+ processor.
 
-`buf grRate grSize grPos grJit pitch spread mode grEnv` + the envelope + the EQ.
+| Processor | Main controls and options |
+|---|---|
+| Comb (`combU`) | Comb frequency, feedback, damping and mix |
+| Convolution (`convU`) | Impulse source/channel layout, trim, tune, envelope, span, gain, predelay, brightness, width and mix |
+| Fold (`foldU`) | Drive, fold, crush, tone and mix |
+| Modal (`modalU`) | Excitation input, inharmonicity, brightness, decay, click and noise |
+| Pluck (`pluckU`) | Excitation input, feedback, damping, burst and burst frequency |
+| Receiver (`recvU`) | Four inputs, gains, fold, strategy, depths, normalization, width and mix |
+| Scatter (`scatU`) | Grain count, scatter, duration, pitch dispersion, lookback, threshold and width |
+| Shift (`shiftU`) | Frequency shift, feedback and mix |
+| Shimmer (`shimU`) | Pitch ratio, dispersion, feedback and mix |
+| Spectrum (`specU`) | Smear, bin shift, freeze, spectral comb and mix |
+| Stutter (`stutU`) | Slice length, pitch, chance, lookback and mix |
+| Transient (`tranU`) | Transient, body and snap |
+| Vocoder (`vocU`) | Carrier/modulator inputs, sensitivity, hardness, attack and release |
+| Cross-Spectrum (`xspecU`) | Carrier/modulator inputs, mode and mix |
+| Filter (`fltU`) | Shared filter model, cutoff, resonance, envelope, shaper and mix |
+| Transient Control (`tctrlU`) | Detector/sidechain, fast and slow response, sensitivity, attack/sustain, lookahead and mix |
+| De-Esser (`dessU`) | Band frequency/slope, threshold, attack/release, amount, listen and mix |
+| Dynamics (`dynU`) | Detector/sidechain, attack/release, upper/lower threshold, ratio, knee, lookahead and mix |
+| Peak Limiter (`plimU`) | Ceiling, release, 1/2/5/10 ms lookahead and mix |
+| Reverb (`spaceU`) | Engine, size, decay, damping, diffusion, early/late balance, modulation, freeze, wet gain and mix |
+| EQ+ (`eqxU`) | Up to eight editable bands, dynamics, channel placement, analyzer and gain compensation |
+| Tool (`toolU`) | Width, pan, channel polarity and output level |
+| Saturator (`satU`) | Drive, transfer curve, tone and mix |
+| Amp (`ampxU`) | Drive, bias, presence, one/two stages, cabinet and mix |
 
----
+Processor amplitude envelopes are inactive while a chain input is connected. Resonators
+such as Modal and Pluck still respond to excitation and their internal decay controls.
+Saturator and Amp operate without oversampling; nonlinear settings can introduce aliasing.
 
-## 3. The thirteen processors
+### Convolution
 
-One card draws all thirteen, because they are one construction: the input conditioner, the
-unit's own middle, the (inert) envelope, the EQ. The ranges below are the graph's own clips.
+Bus mode captures an impulse from its kernel input. Sample mode prepares a selected audio
+file. The sample button is embedded in the impulse window. Wave and volume views expose
+trim endpoints and the three-point impulse envelope.
 
-| unit | primary in | its own controls |
-|---|---|---|
-| **combU** | `srcIn` | `combFreq` 18…2000 Hz · `fb` 0…1 · `damp` 0…0.95 · `mix` 0…1 |
-| **convU** | `srcIn` (+`kerIn`) | `kSpan` 0.1…1 · `kGain` 0.1…8 · `mix` 0…1 · `preDly` 0…0.2 s |
-| **foldU** | `srcIn` | `fDrive` · `foldAmt` · `crush` · `tone` · `mix`, all 0…1 |
-| **modalU** | `exIn` | `inharm` 0…1 · `bright` 0…1 · `decMul` 0.02…4 s · `click` 0…2 · `noiseAmt` 0…1 |
-| **pluckU** | `exIn` | `fb` 0…1 · `plDamp` 0…1 · `burst` 0…2 · `burstFreq` 200…12000 Hz |
-| **scatU** | `srcIn` (+`trigIn`) | `nGrain` 1…16 · `scat` 0.01…0.5 s · `gDur` 0.01…0.5 s · `pDisp` 0…1 · `look` 0…1.3 s · `threshold` 0.001…1 · `wide` 0…1 |
-| **shiftU** | `srcIn` | `shift` −2000…2000 Hz · `fb` 0…0.95 · `mix` 0…1 |
-| **shimU** | `srcIn` | `pRatio` 0.25…4× · `pDisp` 0…0.5 · `fb` 0…0.9 · `mix` 0…1 |
-| **specU** | `srcIn` | `smear` 0…1 · `bShift` −64…64 bins · `freeze` · `scomb` 0…1 · `mix` 0…1 |
-| **stutU** | `srcIn` | `slice` 0.01…1.3 s · `pitch` −2…2× · `chance` 0…1 · `mix` 0…1 · `look` 0…1.3 s |
-| **tranU** | `srcIn` | `trans` 0…2 · `body` 0…2 · `snap` 0…1 |
-| **vocU** | `carIn` (+`modIn`) | `sens` 0…4 · `hard` 0…1 · `vAtk` 0.5…200 ms · `vRel` 5…1500 ms |
-| **xspecU** | `carIn` (+`modIn`) | `xmode` 0…2 · `mix` 0…1 |
+Sample controls include start, length, tune, envelope start/mid/end and midpoint time.
+They commit when a drag ends and require impulse preparation. Channel layout selects how
+the impulse's channels are used. Preparing or replacing an impulse can restart its tail.
+Sample mode has partition latency; predelay adds its own delay.
 
-Notes that matter in use:
+### Reverb
 
-- **`modalU` and `pluckU` are processors**, not sources: the chain's signal *excites* the
-  resonator, exactly as Bitwig's Resonator Bank does. Their recursion is internal and
-  sample-accurate, which makes them the stable bricks of a feedback patch — unlike the
-  block-delayed loops between presets.
-- **`convU` has one structural option**, `ir`: `bus` (the default — a `Convolution2` over a
-  buffer the graph writes itself on a trigger) or `sample` (a `PartConv` over a prepared
-  spectral buffer). `Convolution2` adds no delay; `PartConv` adds one partition — 960 samples,
-  20 ms at 48 kHz. `preDly` at exactly 0 switches the delay line out entirely, because a
-  `DelayN` with a non-constant time clamps to one sample.
-- **`stutU` `mix` at 0 passes the bus through transparently** and the dry is *not* gated by
-  the ADSR; at 1 you hear only the stutter product. The default is 1.
-- **`scatU`'s `look`** slides the capture window back into the past: 0 loops forward from the
-  trigger (the first pass plays the live input *and* writes it, so the transient is caught),
-  `look = slice` loops the slice that *ended* at the trigger.
+Engines are Free, FDN, GVerb, Plate, JP and Grey. FDN supports order 4 or 8 and one- or
+three-band tank arrangements. Wet FX process its wet output. Tank FX process its feedback
+return with FDN. Each nested chain holds up to four processors.
+See [[nested reverb chains|Card-Chains#nested-reverb-chains]].
 
----
+### EQ+
 
-## 4. The filter block — eleven models
+EQ+ supports **eight bands maximum**. Adding a band in the plot reuses a disabled band or
+expands the processing capacity in pairs: 2, 4, 6, 8. The plot is the band-selection and
+editing surface; each selected band has its own parameter controls.
 
-One block shared by Polysynth, Polymer and the Sampler. `filt` is structural; everything else
-is live and identical across models.
+Shapes are low cut, high cut, low shelf, high shelf, peak, notch, dual shelf, band-pass,
+tilt and all-pass. Frequency covers 20 Hz to 20 kHz, gain -24 to +24 dB, and Q 0.1 to 18.
+Cut slopes are 6, 12, 18, 24, 36, 48, 72 and 96 dB/octave. Applicable shapes also expose
+resonance. Controls unused by a shape are unavailable.
 
-`poly` — F2's own core (RLPF / BPF / RHPF / BRF plus the sampler's Bell) · `ld` Low-pass LD
-(ladder) · `mg` Low-pass MG (drive as saturation) · `sk` Sallen-Key · `svf` state-variable ·
-`comb` · `xp` Oberheim-style · `vowels` · `fizz` · `rasp` · `ripple`.
+Drag a band to change frequency and gain; cuts use resonance on the vertical axis. Spread
+handles and the wheel adjust width. The resonance handle adjusts resonance. Double-click
+empty space to add a band, or a node to toggle it. The context menu selects shape, slope,
+bypass, channel placement and dynamics. Selection supports a box, multiple bands and undo.
 
-Shared controls: `fltMode` `fltMode2` (each model's own configuration list — a *tap* of a
-graph that is already built, which is why they are live rather than structural), `cut`, `res`,
-`drive`, `keytrack`, `egAmt`, `filtFm`, `resLimit`, `fltLin`, `fltFbGain`, `fltFbCut`,
-`fltColor`, `fltVowel`, `bellGain`, and `shaper` / `shaperMode` after it.
+Bands can act on ST, L, R, M or S. Dynamic mode provides threshold, range, ratio, attack,
+release, detector source and above/below direction. Detector choices are self, external
+and band. Global controls include frequency shift, gain depth, adaptive Q and automatic
+gain compensation. Hold SOLO to audition the selected band.
 
-## 5. The envelope block — seven models
+The emphasized response line shows the combined EQ curve. Input and output spectra show
+the measured card stages. Analyzer tools include peak hold, freeze, tilt, piano reference
+and another card's spectrum. The comparison source can expose overlapping spectral regions.
+A dragged spectrum peak creates a bell band. Display channel and gain range affect the view.
 
-`adsr` · `ahdsr` · `ar` · `ad` · `pluck` · `shot` · `segments`
+## Shared filter
 
-Shared controls: `atk hold dec sus rel`, the per-segment shapes `atkC decC relC`, `envModel`,
-`envLoop`, and `fadeIn` / `fadeOut` for `shot`. `segments` is drawn, and its point list
-arrives through the `curve` resource option.
+Filter families are Poly, LD, MG, Sallen-Key, SVF, Comb, XP, Vowels, Fizz, Rasp and Ripple.
+Available modes depend on the selected family. Common controls include cutoff, resonance,
+drive, key tracking, envelope amount, frequency modulation and shaper. The model selector
+is structural; supported continuous parameters remain live.
 
-`shot` is incompatible with the sampler's `freeze`; the card marks the conflict and the engine
-ignores freeze.
+A source's filter spectrum shows the source card's full output, including its amplitude
+shape. The Filter processor's spectrum shows its input stage and full output, including
+its dry/wet mix. Displayed spectra are measured at card boundaries.
 
-## 6. The shared helpers
+## Shared instrument ENV
 
-`~f2CondIn(sig, gain, damp, sat)` — the loop conditioner on every port input:
-gain → `OnePole(damp)` → `tanh` saturation. Defaults `1 / 0 / 0` are transparent byte for
-byte, so no existing save changes. It exists to make feedback survivable: `inGain` below 1
-damps regeneration, `inDamp` kills the aliased screech that collects at the top of an FM
-loop, `inSat` is a soft ceiling. All three are ordinary modulatable parameters, so
-regeneration can be conducted.
+| Model | Stages and behaviour |
+|---|---|
+| ADSR | Attack, decay, sustain and gate-controlled release |
+| AHDSR | Attack, peak hold, decay, sustain and release |
+| AR | Attack, sustained peak and release |
+| AD | Triggered attack/decay; optional loop |
+| PLUCK | Triggered decay with a gate-controlled release |
+| SHOT | Fade-in, body and fade-out |
+| SEGS | Drawn one-shot contour with a length control |
 
-`~f2Eq3(sig, lo, mid, hi, loF, hiF)` — the three-band output EQ. The split is
-**complementary** (`mid = in − lo − hi`), so at 1/1/1 the bands sum back to the input and the
-crossovers have neither a dip nor a bump.
+Instrument stage times are seconds. Analog, Relative and Digital select the applicable
+curve behaviour; Relative currently follows Digital. Editable models expose stage curvature
+handles. Fixed or unused curve controls remain unavailable.
 
-`~f2ChainIn(idx)` — `In.ar` with no delay, muted at `idx < 0`. The strip's input.
+Ramp ENV shares the model vocabulary and visual controls, with body time measured in
+source windows and release in beats. Drawn ramp SEGS has a separate release boundary.
+See [[Forms|Forms]] for modulation timing.
 
----
+## Spectra and meters
 
-## 7. Ports between presets
+Frequency scopes can display card input and output spectra while their cards are visible.
+Source cards have output spectra. The analysis covers 20 Hz to 20 kHz in 128 bands, with a
+separate level scale. Meters and spectra are measured data; response curves depict the
+control settings. They can therefore show different information during modulation.
 
-Independent of chains: a **named audio port** carries one preset's output to another's input,
-with a slot per voice, so `carrier[k] ⇄ modulator[k]` pairings are deterministic.
+At most 16 cards are analyzed concurrently. A further visible card can show its response
+curve while waiting for an analysis slot. Rack cards do not provide this spectrum view.
+Nested and deck cards use the corresponding playing holder. FFT resolution limits the
+precision of low-frequency peaks.
 
-A port is double-buffered. Writers write a W bus; a commit node at the tail of the node tree
-carries the cycle's full sum W→R; readers read R. Without that, a reader heard only the
-writers that happened to sit earlier in the node tree — "the loudest one survives" — and the
-picture changed on every redeploy. The cost is exactly one block of delay per hop, uniformly.
+## Named audio inputs
 
-`~f2PortSum = false` plus a redeploy restores the old direct-W behaviour if you need it.
+Several writers to one custom audio bus sum. Preset voice inputs use the corresponding
+voice slots. A standing deck or rack receiver can read the combined signal. An audio-bus
+handoff introduces one processing block of delay and supports feedback routes.
 
----
+Receiver accepts up to four sources. Its Left, Carrier and Pairs folds combine them under
+SUM, DIFF, XFADE, AM, RING, RING2, MAX or MIN. Per-input depths and master depth control
+contribution; normalization and width shape the received result.
 
-## 8. Legacy and cut units
+Preset processor inputs are gated by their receiving preset. A custom bus alone creates
+no audible path. See [[Channels|Routing]], [[Rack|Rack]] and [[Decks|Decks]].
 
-**Legacy** — still loaded, hidden from the menus, old saves keep sounding:
-`fmOscU` `pmOscU` `chaosU` `stochU` `noiseU` `subU` `padU` `chipU` `harmU`.
+## Project synths
 
-**Cut** — removed outright in v49. There is no SynthDef and no SynthDesc, and a save that
-uses one **will not play**. The engine posts one line per (preset × unit) naming the
-successor, and the card says the same on screen:
-
-| gone | rebuild on | what did not carry over |
-|---|---|---|
-| `amU` | `vocU` — the same carrier × modulator pair | — |
-| `envcaU` | `tranU` on the same source | it was an ADSR-as-VCA; nothing reproduces that exactly |
-| `onsetU` | `scatU` (`trigIn` + `threshold`) | onsetU was the only unit publishing a **trigger** on `/f2_chan`; that telemetry is gone |
-
-Legacy and cut are opposite decisions and the two lists must never be merged. Adding a cut
-unit to the legacy list cannot make it play — it only buries the difference between "hidden"
-and "not there".
-
----
-
-## 9. Checking what is loaded
-
-`sc/f2units.scd` is one expression, so a throw part-way through leaves a half-loaded engine
-that looks healthy. The last statement in the file sets `~f2UnitsLoadedVer`. In the [[Shell]]:
-
-```supercollider
-~f2UnitsLoadedVer == ~f2UnitsVer;   // false ⇒ the file did not finish
-~f2UnitGen.keys;                    // the generator-built units
-~f2UnitsCut;                        // the cut register and its successors
-SynthDescLib.global[\combU].controls.collect(_.name);
-```
-
-See also: [[Card Chains|Card-Chains]], [[Writing Synths|Writing-Synths]], [[Palette]].
+Project SynthDefs follow the [[custom synth contract|Writing-Synths]]. Their published
+parameters, inputs and supported structural options become card controls. Shared library
+helpers are available during compilation. The built-in instrument layouts described here
+apply to their corresponding built-in units.
