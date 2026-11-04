@@ -1,128 +1,93 @@
 # Card Chains
 
-A preset is not one instrument — it is a **strip of cards**, left to right, shown in the deck
-at the bottom of [[Tensor]]. A preset with one SynthDef is a strip of one card.
+A preset contains a left-to-right chain of source and processor cards. The selected preset's
+chain appears in the bottom deck panel.
 
----
+## Signal flow
 
-## 1. The flow
+- A source adds sound to the current stage. Adjacent sources form layers.
+- A processor reads the current stage and writes the next stage.
+- The final stage passes through the preset's output level.
 
-```
- [Polysynth] ──add──▶ stage₀ ──▶ [comb] ──▶ stage₁ ──▶ [Sampler] ──add──▶ stage₁ ──▶ [shim] ──▶ out
-```
+For example, Polysynth followed by Comb, Sampler and Shimmer mixes the Sampler with the
+Comb output, then sends their sum through Shimmer.
 
-One rule:
+Each voice and stack copy owns its own stages before the post divider. Source cards share
+the voice's note, gate and trigger. A processor connected inside a chain processes the
+incoming signal continuously; its standalone amplitude envelope is inactive there.
 
-- a **source** card *adds* its sound to the **current** stage — so two sources side by side are
-  **layers**;
-- a **processor** card *reads* the current stage and writes a **new** one — so it processes
-  everything that came before it.
+## Card controls
 
-The stages are private stereo buses, one set per voice. The last stage goes to a tiny output
-node that applies the preset's `amp` and writes to the preset's actual output.
+`+` separators insert cards. Drag a card's header to reorder it. Its menu provides bypass,
+rename, replacement and deletion. Bypass preserves settings and removes the card from the
+active audio path. Reorder, insertion, removal and bypass are structural edits applied when
+the row's updated program lands.
 
-Modulator cards live in the same strip, in any order; their position is display only.
+Card parameters have stable identities such as `poly.cut` or `smp.pos`. Reordering a card
+preserves its modulation targets. The preset also has an overall note frequency and level.
+Individual card levels remain separate controls.
 
----
+The card's **IN** block holds external inputs and input conditioning. **OUT** holds its
+output level and available wet/dry controls. **EQ+** is a separate processor. Instruments
+and processors can also have their own filter, cabinet or other timbral controls.
 
-## 2. One life
+## Post divider
 
-`gate`, `t_trig` and `freq` are broadcast to the whole voice group. Every card of a voice is
-gated together, as one instrument.
+The post divider separates per-voice processing from a shared chain. Cards after it process
+the sum of the preset's voices and copies, once per preset pool in each row.
 
-This has a consequence that surprises people once: **inside a strip a processor's envelope
-does nothing.** The source cards' envelopes already shaped the stream, and a second ADSR on top
-would cut the release and re-attack on every gate. So every processor selects `env = 1` while
-`chainIn` is connected, and the pool spawns strip cards with `i_free 0`.
+Only processors can stand after the divider. Sources added at that position are placed
+before it. A valid divider leaves cards on both sides. Removing the final card on either
+side removes the divider. Bypass preserves the card's side.
 
-The five envelope knobs are still real controls: they are stored, and they sound the moment
-you play that unit as a preset of its own. The card draws them **greyed**, with the reason in
-the tooltip, rather than hiding them.
+A shared reverb or compressor remains active between notes while its pool exists. Its
+parameters receive one composed value, including applicable active scope layers. Preset
+polyphony produces no separate post-processor value for each sounding note.
 
-Comb and shimmer tails therefore live as long as the voice does, which is what you want from
-an insert effect.
+The preset's output follows the post chain. A custom output after a post chain carries its
+summed signal. Structural changes that rebuild the pool can restart processor tails.
 
----
+## External audio inputs
 
-## 3. Parameters are prefixed
+[[Custom audio buses|Routing]] connect separate presets, tree outputs and rack nodes.
+A chain connection passes its stage in the current audio cycle. A custom-bus connection
+carries the preceding audio block and permits feedback paths.
 
-A card's parameters live in the preset's `params` with the prefix `id.param` — `poly.cut`,
-`smp.pos`, `comb2.fb`. A key with a dot travels the whole path unchanged, so mods and locks at
-every [[scope|Scopes]] address `poly.cut` with no new machinery. The UI trims the prefix in the
-label.
+Preset processors receive external audio through their preset's active gate. An inactive
+receiver preset contributes no continuous monitoring path. Receivers in a standing deck or
+rack follow that holder's lifetime.
 
-Two names stay **bare**:
+A Sampler in HOLD follows the merged note gate across adjacent cells. A fresh note triggers
+its playhead and envelope. See [[Sampler|Synth-Modules#sampler]].
 
-- **`freq`** — the preset's note, broadcast to the voice group;
-- **`amp`** — the **preset's** level, applied by the output node. Each card has its own
-  `<id>.amp`.
+## Macros
 
-Because `amp` is bare, bypassing or reordering cards does not re-aim the locks and mods that
-address it.
+Preset macros are named controls with target ranges. A target maps the macro's value from
+its lower bound to its upper bound. Macro values can also be used as modulation sources.
+Their targets belong to the preset. The separate Macros sidebar provides global macros.
 
----
+Cell and other applicable scope layers compose with a macro's contribution under the
+normal [[value-composition rules|Value-Composition]].
 
-## 4. Bypass and reorder
+## Nested reverb chains
 
-**Bypass** (`on: false`) drops the card out of the strip at compile time. It is deliberately
-**structural** — the pool rebuilds on the next trigger — and never a paused node: pausing a
-node would leave its stage bus untouched, which is silence rather than the dry signal.
+Reverb provides **WET** and **TANK** chip rails. Each holds up to four processor cards.
+Nested cards cannot contain another nested chain.
 
-**Reorder** by dragging the card's header. Also structural.
+- **Wet FX** process the wet signal after the reverb's width and wet gain, before dry/wet mix.
+- **Tank FX** process the FDN feedback return. They are available with the FDN engine.
+  Other engines preserve the stored Tank FX chain while disabling it.
 
----
+A tank chain adds an audio-block return delay. The return level is bounded against the
+level sent into that loop, so added gain is compensated. Attenuating a tank return can
+shorten the decay. This level control applies to the combined return signal.
 
-## 5. Cards and cells
+Click a chip to open its processor beside the Reverb. Its menu can reorder it within its
+chain, bypass it, rename it or remove it. Closing the editor preserves the processor.
+Nested parameters retain their own identities and accept modulation.
 
-A strip that contains a `samplerU` or a `grainU` gets a **per-card cell trigger**: the
-compiler names those cards and the pool pulses only their `t_trig`, so the processors —
-`stutU`'s re-slice, `specU`'s re-seed — keep their own trigger semantics instead of being
-retriggered by every cell.
+A nested chain follows its Reverb's placement: per voice and copy before the divider,
+shared after it, or once in its [[deck|Decks]]. FDN Tank FX processing also scales with
+the selected FDN order.
 
----
-
-## 6. Ports versus chains
-
-Both connect units; they answer different questions.
-
-| | a **chain** | a **port** |
-|---|---|---|
-| scope | inside one preset | between presets |
-| delay | none — `In.ar`, same cycle | one block per hop — `InFeedback` |
-| loops | not possible | legal, and the point |
-| cells | one cell fires the whole strip | each preset has its own cells on the tree |
-| naming | local card ids | a global port name |
-
-Use a chain when the units are one instrument. Use a port when they are separate voices on the
-tree that happen to feed each other — which is what makes "the parts of a synth scattered
-through time" work. See [[Synth Modules|Synth-Modules]] §7.
-
-A strip can have external ports as well; they are declared per card in the module section of
-the [[Palette]].
-
----
-
-## 7. Macros
-
-A preset may declare **macros**: a named knob with a list of targets, each with its own
-`min…max`.
-
-A macro is **a mod, not a parameter**, so it is modulatable by the rules of mods rather than
-of layers. When the session is built, each macro expands into ordinary modulators: a const
-publisher on `bus:<preset>_m_<name>`, and one const listener per target on `id.param` with
-`depth = max − min` and `off = min` — so `param = lerp(min, max, macro)`.
-
-Consequences worth knowing: it is a **preset-scope layer**, so cell locks still override it;
-editing the *value* is live, editing the *targets* is structural; and because the publisher is
-an ordinary channel, `listen` and chains can drive a macro like anything else.
-
----
-
-## 8. Reading the strip
-
-The generated-code view ([[Tensor]]) shows the compiled `chain:` list, with each card's `rd`
-(the stage it reads, `−1` for a source) and `wr` (the stage it writes, `−1` for the final one).
-If a card is on the strip but missing from that list, it was bypassed or its unit failed to
-resolve — see [[Diagnostics]].
-
-See also: [[Synth Modules|Synth-Modules]], [[Palette]], [[Writing Synths|Writing-Synths]].
+See also: [[Synth Modules|Synth-Modules]], [[Palette|Palette]], [[Polyphony|Polyphony]].
