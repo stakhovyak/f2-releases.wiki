@@ -1,164 +1,145 @@
 # Diagnostics
 
-Organised by symptom. Everything here uses the standard indicators or one line in the
-[[Shell]]; no external tools.
-
----
+Use Config's status section and [[Shell|Log]] to distinguish project, playback and audio-server
+failures. Shell filters messages by source and preserves the reported error text.
 
 ## Modulation
 
-### A modulator is not heard
+| Symptom | Check |
+|---|---|
+| Arm has no audible effect | Source window, selected branch, target, depth and combine mode. |
+| Base knob moves but the result stays fixed | Active `over` contributions and driven inlets in the parameter's arm menu. |
+| Several arms change the result unexpectedly | Each arm's depth, source and mode; equal-rank `over` follows declaration order. |
+| A source disappears between events | Its window or data gate has closed. Inspect the arm's rest behavior. |
+| A depth edit changes a different value | Select the intended arm row. Ordinary knob drag edits the base after assignment ends. |
+| A source keeps targeting controls | Ordinary assignment ends on release; Shift retains the aim. Cancel the active aim when finished. |
+| A deck ignores preset modulation | Decks use their holder's scope and explicit targets. Preset modulators affect preset voices. |
 
-1. **The window band** of its scope's bus. `no window` means the scope is not in the tree at
-   all. A translucent window means it acts only in some `rand` variants — wait for the branch,
-   or check the weights.
-2. **The card's win-LED.** Grey while the row plays = the window is closed *right now*: the
-   wrong phase interval, or the wrong branch.
-3. **The parameter's value stack.**
-   - the modulator's line **struck through** → the window is closed;
-   - the line is there but **a junior `over` sits above it** → overridden by rank;
-   - **no line at all** → it is routed into an inlet (`⇢ target`), not laid as a layer. Look at
-     the gate it writes into.
-4. **A neutral combine.** `+` with 0 and `×` with 1 are indistinguishable from absence — check
-   the `from`/`to` amplitudes.
+`sum` with zero and `mul` with one are neutral. An ordinary ramp or func requires an arm or a
+SEND destination; creating its card alone does not assign a parameter.
 
-### A knob has no effect
+### Windows, span and clocks
 
-1. It is **overridden by a junior scope** — a cell lock over the block one. Check the chip
-   ticks and the stack.
-2. The inlet is **driven by a writer**. The knob shows the driver's ghost and only sets the
-   fallback; clear the writer's target or change its parameters.
-3. The inlet is **subscribed** with mode `over`. The channel exists and replaces the constant;
-   remove the subscription or change the mode.
+A closed source window removes its ordinary contribution. ENV can continue through its
+configured release. HOLD continuations share a window start. Simultaneous voices of one
+preset within one row/scene share a span step. `span` counts window starts, so a sparse branch
+advances when it is reached.
 
-### "Randomness" repeats every loop
+`tsh`, `prob`, `eucl`, `flip` and `count` use window onset when clock has no explicit driver.
+The last four ignore value. The integrator needs an explicit clock for reset; edge detectors
+read value. An explicit clock uses its rising edge. Window phase rises from zero to one;
+connecting it to a clock changes trigger timing.
 
-You are using the `rand` form, whose pattern does not depend on the iteration. For a fresh deal
-each loop, use `dice`. See [[Randomness]] §3.
+### Random and structural changes
 
-### Dice does not re-deal
+`rand`, `dice` and `drift` use the source's deal. An explicit seed pins the pattern; unpinned
+deals depend on source onsets and loop timing. At `span = 1`, a loop boundary can change the
+pattern inside a held run. At `span > 1`, onset groups share a deal. Scheduled tree decisions
+retain their frozen values. Weight and matrix edits can appear after the announced roll.
 
-The `seed` inlet is occupied — a constant (a pin) or a macro subscription. Remove the pin.
-With `span > 1` the re-deal happens once per span loops; that is the declared behaviour.
+See [[Windows]], [[Forms]], [[Func]], [[Randomness]] and [[Arm Kinds|Arm-Kinds]].
 
-With articulation **hold**, a merged run of cells is one trigger, so a preset-scope dice deals
-once per run. Move the dice to cell scope if you want it per cell.
+## Audio routing
 
-### Branch choice ignores a weight change
+| Symptom | Check |
+|---|---|
+| Lit cells with no sound | Source card, mute/solo state, envelope, output route and server errors. |
+| A chain becomes silent at one card | Missing SynthDef, invalid resource or disconnected input at that stage. |
+| Custom bus carries audio but nothing is heard | An active receiver and its route to an audible output. |
+| Receiver becomes silent when its preset stops | Receiver audio follows the preset's voice gate. |
+| Band effects appear to process the wrong signal | The selected band deck and splitter boundaries; bands process the node's combined audio. |
+| Convolution passes dry audio | Selected impulse, trim length and resource errors. |
 
-The choices of the current and the next iteration are **frozen** — already announced to the
-audio player. New weights enter from the iteration after the announced one. A structural tree
-edit re-rolls immediately, at the boundary, with a new epoch.
+The server reports unavailable definitions with errors such as `SynthDef not found`. Check
+project compilation and the selected unit before changing downstream routing.
 
-### A ratchet or reverse has no effect
+### Audio device
 
-The `phase` driver lives on a scope whose window is closed, or whose branch was not chosen.
-`phase` is replaced only within the driver's own window. Check its scope's window band.
+Config → Audio settings selects devices, sample rate and buffers. Read the server startup log
+to confirm which device actually opened. A missing saved device can cause system-default
+selection. Reconnect it and restart, or save a different valid device selection.
 
-### Values jump at the loop boundary
+The hardware buffer must contain a whole number of server blocks. On Linux, the JACK or
+PipeWire-JACK configuration supplies the hardware period. Device-rate or block-size errors
+are reported during startup.
 
-A structural edit entered at the boundary: new epoch, func state reset. That is the designed
-behaviour. Value edits do not wait for a boundary — if yours did, it was structural. See
-[[Tensor]].
+## Custom synths and effects
 
----
+### A synth plays once
 
-## Sound
+Persistent unit voices require an envelope with `doneAction: i_free`. A hard-coded
+`doneAction: 2` frees a pooled node. Plain synths without `i_free` use per-note nodes and
+must free them after their envelope ends. See [[Writing Synths|Writing-Synths]].
 
-### A preset is silent, the cells are lit
+### HOLD retriggers
 
-Most often a **card that failed to resolve**. Open the generated-code view ([[Tensor]]) and
-look at the `chain:` list: a card on the strip but missing from that list was bypassed or its
-unit does not exist. A card whose unit was **cut** ([[Synth Modules|Synth-Modules]] §8) draws
-a box saying so, and the engine posts one line per (preset × unit).
+HOLD joins adjacent cells of the same preset in the same lane. Separate lanes, gaps or voice
+stealing can produce fresh onsets. Check the lane arrangement and available voices.
 
-This is the failure worth recognising by shape: a missing card never writes its stage, so
-every card after it reads an empty bus and the preset goes quiet **from that point on**,
-looking exactly as if it were merely bypassed.
+### An edited definition sounds unchanged
 
-### The whole engine goes quiet after a long session
+Confirm `project compiled` in Shell. Recompilation updates definitions for subsequent nodes;
+restart the row to rebuild voices. Deploy the rack to replace effect nodes after an effect
+recompile.
 
-The server's **audio bus pool** is exhausted. The message says so:
+### Structural menus are unavailable
 
-```
-✗ f2: cannot allocate a stack bus (N ch) for pool … — the server's audio bus pool is exhausted
-```
+A custom unit needs a generator registered for its structural options. The compile permits up
+to 64 variants per unit. Above that cap the base remains available and menus are disabled.
+Generator failures, incompatible controls and variant-name collisions are reported by the
+compile. See [[Writing Synths|Writing-Synths]].
 
-Raise `s.options.numAudioBusChannels` in **config** and reboot the server. If it recurs
-quickly, something is allocating per deploy rather than reusing; check the [[Rack]] and the
-port registry.
+### Compilation fails
 
-### A flood of `/n_mapn Node not found`
+`project failed` includes the failing file, compile stage and available source location.
+Check syntax, unresolved variables or classes, and whether the chosen `sclang` can start.
+Fix the named project file and save it, or use Shell → `export ctx`.
 
-Voice registries are mapping nodes that are already dead. `/g_freeAll` and `/n_free` on a group
-kill children **silently** — no `/n_end` per node — so `isPlaying` stays true over corpses.
+Custom UGens require both language classes and server-compatible plugins. `Class not defined`
+refers to the language installation. A missing server UGen appears when loading a definition.
+Supernova and scsynth require different plugin binaries.
 
-It resolves itself on the next deploy. If it does not, `CmdPeriod.run` from the [[Shell]] and
-relaunch the row.
+On installations without the required extensions, Spectral sampler mode can use its Warp1
+fallback and some filter models are unavailable. The selected runtime reports its missing
+capabilities. Bundled macOS and Linux runtimes include the supported live extensions.
 
-### An edited SynthDef does not take effect
+## Connection and deployment
 
-It took — for the **next** voice. Voices already playing keep the old graph until their pool
-is rebuilt, which happens on the next structural edit, or at once if you change the preset's
-voice count or articulation. Confirm what is registered:
+| Symptom | Check |
+|---|---|
+| Empty live indicators | Core connection, active playback and telemetry availability. |
+| Empty spectrum | Active audio at the analysed stage and available analysis resources. |
+| Project cannot open | Asset-folder path, permissions, configured executables and server startup. |
+| `context-failed` | Access to the generated context file and the reported write error. |
+| Protocol mismatch | Matching interface and core from the same application build. |
+| Row alert or unconfirmed launch | Core log and server allocation or deployment errors. |
+| Repeated core/server restarts | Config status and the process's final log lines. |
 
-```supercollider
-SynthDescLib.global[\myUnit].controls.collect(_.name);
-```
+Spectrum analysis has a concurrent-card limit. A card beyond the limit can retain its static
+response curve without live spectrum. Resource exhaustion and server refusal are reported;
+closing other analysers releases their resources.
 
-### The engine looks loaded but behaves like an older build
+A failed asset-folder open can close the previous project. Confirm the active folder before
+starting playback or recording.
 
-`sc/f2units.scd` is one expression, so a throw part-way through leaves everything below it
-unloaded while what already ran stays in place. Check the completion marker:
+## Recording
 
-```supercollider
-~f2UnitsLoadedVer == ~f2UnitsVer;   // false ⇒ the file did not finish
-```
+Recording requires an open project and a connected core. Config → Audio settings → Recording
+selects the folder; an empty setting uses the project's `Recordings/`.
 
-The error itself is in the [[Shell]] log, above the point where output stopped.
+| Symptom | Check |
+|---|---|
+| Record control is unavailable | Open project and core connection. |
+| Take cannot start | Destination path, write permission, free space and the reported server error. |
+| A take is already running | The current recording state and path in Shell. |
+| Take stops during a project change | Recording ends when its project closes or the asset folder changes. |
+| File is incomplete | Closing error, application interruption or audio-server exit. |
 
-### Spectral mode sounds wrong or simpler than expected
+A successful stop reports the completed file and duration. An error while stopping can leave
+an incomplete WAV. See [[Project Structure|Project-Structure]] for filename rules.
 
-**sc3-plugins** is not installed. The sampler's spectral generator falls back to `Warp1` and
-posts a reduced-capability warning once at load.
+## Reporting a fault
 
----
-
-## Connection and deploy
-
-### Live indicators are empty
-
-The `mod` menu: the engine is off, or the bridge is down, or the row is not launched. A bridge
-version mismatch is reported by a dialog on connection.
-
-Mechanically: the window reconnects to the core every second, and the core re-registers with
-sclang every 2 s until `/f2_sync` flows. If neither is happening, one of the two processes is
-not running — see [[Architecture]] §6.
-
-### A row shows an alert instead of starting
-
-The deploy was sent and **no ack came back** within the expected swap boundary plus two beats.
-The eval was retried once and the retry also failed.
-
-The cause is almost always a compile error in the program, and it is in the [[Shell]] log.
-Paste the generated code from [[Tensor]] into the shell to see where it stops.
-
-### Everything hangs for several seconds on project load
-
-Expected. sclang is single-threaded and a content boot loading a hundred SynthDefs blocks its
-interpreter for the whole duration. Evals **queue** rather than being dropped; they run in
-arrival order once it finishes. See [[Architecture]] §2.
-
----
-
-## When nothing above fits
-
-The three questions that separate the halves of the system:
-
-1. **Does the core think it is playing?** The scene cell's state in [[Scenes]].
-2. **Does SuperCollider have the nodes?** `s.queryAllNodes` in the [[Shell]].
-3. **Is anything being written to the bus?** `s.meter`, or `~f2StackBus.keys` for the stage
-   buses.
-
-If (1) yes and (2) no, the deploy failed. If (2) yes and (3) no, the graph is running and
-producing silence — a parameter, not a structure.
+Include the application version, operating system, selected server, sample rate and buffer
+settings, the smallest session that reproduces the issue, and the corresponding Shell error.
+For custom instruments or effects, include the relevant source and required plugins.
