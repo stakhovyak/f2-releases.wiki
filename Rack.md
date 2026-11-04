@@ -1,88 +1,95 @@
 # Rack
 
-The Rack tab edits an effects tree of arbitrary complexity. Its unit is the **bus**: a named
-stereo input that presets are routed into, whose content is a **pipeline** of nodes.
+The Rack processes named stereo buses through effect pipelines and a master chain.
+Its configuration is stored separately from the session in `f2_rack_config.json`.
 
----
+## Editing and deployment
 
-## 1. The tab
+The view contains the project's effects, bus cards, aliases and the master pipeline.
+`+ bus` adds a bus. Each bus has a pipeline and an output destination. Effects expose
+editable aliases used by FX and FX Ramp modulators.
 
-**Header** — an LCD with the number of buses and the number of repository effects, then:
+**Deploy** applies the configuration and saves it. The menu provides configuration
+save/load and context reload. The log reports deployment and routing errors. Deployment
+rebuilds rack processors and can interrupt their tails.
 
-| control | does |
+Rack bus names use letters, digits and underscores. Unsupported characters become
+underscores; duplicate names receive a numeric suffix. The fixed master name is reserved.
+Custom bus names have their own identity in the [[Buses sidebar|Routing]].
+
+## Pipeline nodes
+
+| Node | Function |
 |---|---|
-| `save` / `load` | the rack configuration as JSON, stored **separately from the session** |
-| `↻ ctx` | re-read the project's `Effects/` folder |
-| `code` | the generated SuperCollider code panel |
-| `deploy` | compile the tree and send it to the server |
+| FX | An instance of an effect from the project's `Effects/` folder. |
+| Merge | Adds or combines another rack bus at this point. |
+| Split | Runs several child pipelines and combines their outputs. |
+| Receiver | Reads up to four custom audio buses. |
 
-**The fx repository** — every effect from `Effects/`; an LED marks the ones used in the tree.
+An FX alias is editable and identifies its argument targets. Reorder changes the processing
+order. A merge refers to its source bus; a missing source is reported at deployment.
 
-**Aliases** — the summary list of node aliases in the current tree.
+A split supports **copy** and **crossover** modes. Copy sends the full signal to each lane.
+Crossover divides two or three lanes at `xf` and `xf2` with phase-compensated Linkwitz-Riley
+filters. A single lane and lanes beyond the third receive the full signal.
 
-**Buses** — bus cards with their pipelines. `+ IN bus` adds one; removal is available while
-more than one remains.
+Tree-container frequency splitting uses dedicated LOW/MID/HIGH chains over the container's
+summed input. Its child tree nodes remain independent of those bands. See [[Decks|Decks]].
 
----
+## Mix character
 
-## 2. Pipeline nodes
+Merge, split output and master bus sum provide SUM, DIFF, XFADE, AM, RING, RING2, MAX and MIN.
+Plain sum is the default. Strategy can interpolate between adjacent choices.
 
-**`fx`** — an instance of a repository effect. Its **alias** is editable and defaults to
-`<bus>.<effect>`; the alias is the node's name in fx locks. Drag to reorder the chain, `×` to
-delete.
+Merge provides separate gains for its current signal and tapped bus. Split and master
+fold their inputs in listed order. Depth controls the contribution of subsequent inputs;
+at zero only the first input remains.
 
-**`merge`** — mixes another bus's output into this point of the pipeline. This is the building
-block of send topologies: a send bus runs its own chain and merges into the common one.
+## Receivers
 
-**`split`** — branches into lanes (`a`, `b`, …), each with its own sub-pipeline; the lane
-outputs are summed at the node's output. Two modes:
+A rack Receiver exposes four audio inputs, individual gains, a fold mode, strategy,
+per-input depths, overall depth, normalization, width and dry/wet mix. Its alias makes
+its controls available to FX and FX Ramp cards.
 
-- `crossover` — a spectrum split at boundary frequencies (N lanes → N−1 boundaries);
-- `copy` — full parallel copies of the signal.
+- **Left:** combine the inputs successively.
+- **Carrier:** combine the first input with the sum of the other three.
+- **Pairs:** combine the first pair, then the second pair, then their results.
 
----
+An unconnected input is omitted where the fold supports omission. In Carrier mode an
+empty modulator side is zero; multiplicative strategies therefore yield silence.
 
-## 3. Deploy and routing
+Receiver knobs can update the running rack. A control driven by an FX lock retains that
+modulation assignment; a changed base value applies through the appropriate deployment.
+Input routing and fold changes apply on deployment.
 
-`deploy` generates one Ndef per node, wires the nodes with buses, and orders the execution
-groups — sources → effect chains → master — with the bus sum going to the master.
+## Outputs and custom buses
 
-After a deploy the context is re-read, and the buses appear as values of the presets' `outBus`
-parameter. Setting `outBus` routes a preset into a rack bus; the same choice is available as
-the **output buses** toggles in the [[Palette]].
+Tree Scope's **OUT** section lists rack buses and custom buses. A tree container or sound
+block reference can override its inherited route. Enclosing decks process sound that
+continues along their route; an explicit child output exits through its own destination.
 
-The deploy also publishes the **alias map** to the fx lock cards: `fx` and `fx ramp` list the
-rack nodes by alias, and a node's parameters are the arguments of its effect function.
-Parameter values are smoothed on the rack side.
+A rack bus can exit to the master or a custom audio bus. A custom exit removes that bus
+from the master sum. A receiver can read it elsewhere, including in a different scene.
+Several writers to the same custom audio bus contribute their sum.
 
----
+A custom bus can also carry control signals through the same declared name. Audio and
+control readers select their respective signal types. Audio is not converted into a
+control value by the declaration itself.
 
-## 4. Modulating an effect
+Writing a custom bus creates no audible monitoring path. A preset receiver must be active
+to hear that bus through the preset. Rack receivers and deck processors follow their
+standing holder's lifetime. Feedback through custom audio buses incurs an audio-block
+handoff delay.
 
-Two cards, created like any other modulator and living at any [[scope|Scopes]]:
+## Modulating effects
 
-- **`fx`** — a constant on an effect argument;
-- **`fx ramp`** — a [[form|Forms]] on an effect argument.
+**FX** holds a constant effect argument; **FX Ramp** supplies a time-varying form. Both
+select an effect alias and argument, and follow their scope's window. A rack Receiver
+is addressable by its alias in the same way. Harmonic arms can target supported rack
+frequency parameters in Hz. Rack effect locks and harmonic arms retain their respective
+target and window rules.
 
-They obey the window contract like everything else: an fx ramp at cell scope moves the
-argument for exactly that slot.
+Named rack buses keep their allocations while their names and widths remain applicable
+across deployments. Removed routes are released with their owning resources.
 
-What they do **not** do is participate in the channel model. `⇢ target` and `listen` do not
-reach effect arguments; see [[Writing Effects|Writing-Effects]] §What effects cannot do.
-
----
-
-## 5. Buses survive a deploy
-
-Worth knowing because it is the difference between a rack you can work in and one that clicks.
-
-The rack's generated program does not allocate a bus on every deploy. It keeps a registry,
-adopts an existing bus of the same width and rate, and only allocates when there is none —
-then sweeps the names that left the configuration. So a bus index is stable across deploys and
-a note already playing does not slide onto someone else's bus.
-
-If the server's audio bus pool is exhausted the rack says so out loud rather than handing back
-a silent nil. If you see that message, raise `s.options.numAudioBusChannels` in **config** and
-reboot the server.
-
-See also: [[Writing Effects|Writing-Effects]], [[Palette]], [[Diagnostics]].
+See also: [[Writing Effects|Writing-Effects]], [[Channels|Routing]], [[Routing|Routing]].
