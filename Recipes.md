@@ -1,141 +1,94 @@
 # Recipes
 
-Each one: **goal → patch → behaviour**. Parameter ranges are assumed `0…1` and the loop 32
-beats unless stated otherwise.
+These patches use arms for parameter and inlet assignments. **μ** starts ordinary source
+aim; releasing the assignment ends it, while Shift retains aim. **ω** selects a source from
+the destination. Depth is set per connection.
 
-They are worth reading in order even if you need none of them: together they show that almost
-everything in F2 is built from three moves — a window used as a clock, `phase` used as an
-input, and rank used as an override.
+## Window sweep
 
----
+Create a `lin` ramp in the required scope with `from = 0`, `to = 1`. Arm it onto a parameter
+with `add` and the required depth. The ramp traverses that excursion during each active
+source window. The target's base value supplies the offset.
 
-## Branch ratchet
+Set `span = 4` to distribute one sweep across four source-window starts. HOLD continuations
+share a start; simultaneous voices of one preset within one row/scene share a slice.
 
-**Goal** — repeat the main ramp's reading N times, but only when the branch comes up.
+## Window envelope
 
-**Patch** — on the `~rw` branch container: a `lock-ramp`, form `lin`, `from 0`, `to 4`,
-`⇢ the phase inlet` of the block's main ramp. For live depth, subscribe `to ← m:1 × 8`.
+Choose ramp `env`, select ADSR and set attack and decay as fractions of the window. Set
+sustain within the from/to range and release in beats. Arm it onto the target parameter.
 
-**Behaviour** — inside the branch window the ramp's phase runs 0→4: four full cycles, wrapped.
-Outside the window the driver does not exist and the ramp runs on its own time. A fractional
-`to` gives a partial last repeat.
+The body follows the source window. Release begins from the current value at closure.
+For a drawn contour, choose SEGS and place R at the body/release boundary.
 
-## Branch reverse
+## Repeated modulation
 
-**Patch** — the branch container: a `lock-ramp` `lin`, `from 1`, `to 0`, `⇢ phase`.
+Create an `lfo` ramp with `from = 0`, `to = 1` and `rate = 4`. Select its shape with morph
+and arm it onto a parameter. With `span = 1`, it completes four cycles during the source
+window. Arm depth sets the excursion in destination units.
 
-**Behaviour** — the target reads backwards, exactly within the branch window. Put a ratchet on
-one sibling branch and a reverse on another for probabilistic alternation of reading direction.
+Place the source on a branch to limit its contribution to that branch's active window.
 
-## Stepped reading (slice-freeze)
+## Stepped random values
 
-**Goal** — the main ramp sounds as a staircase of N steps, while ratchets and reverses still
-pass through.
+Create a `dice` ramp and connect it to a `quant` func's value input. Set the func's level
+count, then arm its output onto the target. Use `latt` with an explicit value list for an
+uneven set of allowed levels.
 
-**Patch** — block: a `lock-ramp` `lfo`, `morph 1` (square), `rate 8` `⇢ the clock` of a func
-`tsh`. The `tsh` subscribes `value ← @main-ramp`, and its output `⇢ the value` of the preset's
-position gate (a `lag`).
+The source deal follows onset, loop timing and span state. A finite seed pins the pattern. A
+macro
+connected to seed selects deals while preserving each selected pattern's reproducibility.
 
-**Behaviour** — `tsh` samples the ramp on every square edge: 8 steps per window. Because it
-samples the ramp's **live output**, any distortion of that ramp's phase — a ratchet, a reverse
-— passes through the sampler. The staircase speed is itself modulatable: the square's `rate`
-is an inlet, so a meta-chain 4→12 over the loop accelerates the steps.
+## Window counter
 
-## Onset counter
+Create a `count` func, set N and leave clock unconnected. Connect its output to the target.
+It advances on each source-window onset and cycles through N levels. HOLD continuations do
+not add a step. A choice branch advances only when reached.
 
-**Goal** — a parameter climbs one step on every appearance of a scope, wrapping every N.
+Use `flip` for alternating low/high values, `eucl` for a K-in-N pattern, or `prob` for a
+probability-controlled result at each onset. These processors ignore the value input.
 
-**Patch** — a cell (a cell of a silent carrier block will do): a func `count`, `amount N`,
-subscription `clock ← ~win × −1 + 1`; output `⇢` the target inlet.
+## Clocked sample-and-hold
 
-**Behaviour** — the inverted window phase crosses 0.5 upward exactly at the window's opening,
-so there is one edge per appearance. Counting goes by **appearances** — for a `rand` branch, by
-its draws — wrapping every N. That is polymetry against the loop rather than against beats.
+Connect a ramp to `tsh.value`. Connect a square LFO to `tsh.clock`. The func samples on the
+clock's rising edges and retains each value until the next edge. Arm its output onto the
+destination parameter.
 
-## Clock divider
+Leaving the clock unconnected samples at the source-window onset instead. The LFO rate sets
+the number of cycles inside its own window.
 
-**Patch** — `count` (N steps) `⇢ the value` of a `cmp`, threshold 0.9, combine `×`, on `amp`.
+## Shared control bus
 
-**Behaviour** — `cmp` outputs `hi` only on the staircase's last step: a gate once per N edges of
-the input clock.
+In a ramp or func's SEND section, select **new bus…**, enter a name and confirm. Select that
+bus as the source of another parameter or inlet. Additional SEND writers use the same name;
+the Buses sidebar's fold determines their control combination.
 
-## A per-slice lattice
+The same name can carry audio independently. Control values do not become an audio signal.
 
-**Goal** — the rate parameter takes only musical values, fresh every cycle.
+## Shared audio bus
 
-**Patch** — preset: a func `latt`, list `0, 0.25, 0.5, 1`, on the rate parameter. Block: a
-`lock-ramp` `dice`, `rate 16`, `from 0`, `to 1` `⇢ the lattice's value`.
+Select a custom bus in a node's **out** section. Descendants that inherit that output feed
+its summed audio through the node's processing. Add a receiver for the same name to another
+preset or processing path and route that path to an output.
 
-**Behaviour** — 16 rolls per loop, each snapped to the nearest lattice node, re-dealt every
-loop. To brake at the end: on cell 15, a `lock-ramp` `lin` 0.5→0.05 `⇢ the same inlet` — the
-cell's rank overrides the block dice on exactly that slice, and the brake passes through the
-lattice too.
+A receiving preset reads while its voices are active. Stopping it closes the incoming audio;
+existing downstream effect tails can continue.
 
-## Pinning and scrubbing a deal
+## Frequency-band processing
 
-**Pin** — set a dice's `seed` knob to an integer. That deal is fixed while neighbouring dice
-keep re-dealing around it.
+Open a tree node's deck and set LANE to two or three bands. Select LOW, MID or HIGH and add
+processors to that band's chain. Use ALL for processing after the bands recombine.
 
-**Scrub** — subscribe `seed ← m:4 × 4096`. Every position of the macro knob is a deterministic
-deal; turning browses the variants and releasing keeps the current one.
+The splitter receives the node's combined audio. Band chains can therefore apply distortion
+to low frequencies and reverb to high frequencies without assigning children to bands.
 
-## A cross-row sidechain gate
+## Harmonic frequency control
 
-**Goal** — the bass in row B opens from the slicer rate lattice in row A.
+Select a voice in a harmony tree and activate its **μ**. Assign a cell for note control or a
+Hz-valued parameter for frequency control. The destination determines the assignment type.
 
-**Patch** — row A, block: a `lock-ramp` `lin` with subscriptions `from ← =grRate@<cid>` and
-`to ← =grRate@<cid>` (from = to = the channel value ⇒ a constant output equal to that cell
-parameter's **final** value) `⇢ the value` of a preset `cmp` on the bass `amp`. The `cmp`:
-combine `×`, subscription `amount ← m:3`.
+Configure its degree and follow behavior in the assignment menu. An attached cycle can
+change values across scene iterations. Frequency assignments read the harmony voice while
+its tree continues independently.
 
-**Behaviour** — `cmp` compares the live slicer rate, *after* the lattice, against the macro
-threshold and multiplies the bass `amp` by 0 or 1. It works across rows because the channel
-space is shared; the threshold is a performance knob. The rows stay polymetric.
-
-## A swell from a foreign row
-
-**Patch** — a branch container in row A: a `lock-ramp` `env` (peak to taste) `⇢ the to` of a
-standing amp ramp on the bass preset, whose `from = to =` the base level.
-
-**Behaviour** — the copy of the preset ramp **in row B** receives the chain's channel exactly
-within the window of row A's branch. The bass rises on every draw of that branch and returns to
-base outside it. The window contract crosses row boundaries; the rows remain polymetric,
-because the writer's window is defined by its own loop.
-
-## A multi-loop arc
-
-**Patch** — block: a `ramp` `sin` with `span 4` on a timbre parameter. Or a `dice` with
-`rate 16, span 2` — the deal lives two loops and the pattern stretches over 32 steps.
-
-## Mutual modulation (controlled chaos)
-
-**Patch** — on a container: A, a `lock-ramp` `lfo` `rate 3` `⇢ the to` of B; B, a `lock-ramp`
-`lfo` `rate 5` `⇢ the rate` of A. Then a **tap**: a third modulator subscribing `value ← @B`,
-with its output on an audible parameter.
-
-**Behaviour** — the A↔B cycle is broken by a one-tick delay, so the values stay finite and
-deterministic; the system breathes nonlinearly but reproducibly. The audibility comes from the
-tap — the cycle's participants are themselves assigned to nothing.
-
-## Freezing the position on one slice
-
-**Patch** — cell `c:12`: a `lock-ramp` `lin` with `from = to = 0.2` `⇢ the value` of the
-position gate.
-
-**Behaviour** — a junior-rank constant writer intercepts the position bus on exactly that
-cell's slot: a one-slice lock while the live ramp keeps moving around it.
-
----
-
-## Building blocks these are made of
-
-| move | what it is |
-|---|---|
-| `~win × −1 + 1` into `clock` | an onset edge — the window as a trigger |
-| a square `lfo` into `clock` | a fast internal clock, at a modulatable rate |
-| a ramp into `phase` | ratchet, reverse, scrub, warp |
-| a constant on a cell | a rank override for one slot |
-| `from = to =` a subscription | turn any channel into a constant writer |
-| a preset func, unrouted | a gate: a stable address for writers from anywhere |
-
-See also: [[Func]], [[Routing]], [[Windows]], [[Randomness]].
+See [[Arm Kinds|Arm-Kinds]], [[Forms]], [[Func]], [[Harmony]], [[Routing]] and [[Decks]].
