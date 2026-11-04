@@ -9,6 +9,7 @@
 **Time**
 - [[Tensor]]
 - [[Blocks and Cells|Blocks-and-Cells]]
+- [[Data Blocks|Data-Blocks]]
 - [[Tree Operators|Tree-Operators]]
 - [[Scopes]]
 - [[Windows]]
@@ -16,7 +17,9 @@
 
 **Sound**
 - [[Palette]]
+- [[Polyphony]]
 - [[Card Chains|Card-Chains]]
+- [[Decks]]
 - [[Synth Modules|Synth-Modules]]
 - [[Rack]]
 - [[Writing Synths|Writing-Synths]]
@@ -33,7 +36,7 @@
 - [[Harmony]]
 
 **Practice**
-- [[Shell]]
+- [[Shell|Log]]
 - [[Diagnostics]]
 - [[Recipes]]
 - [[Reference]]
