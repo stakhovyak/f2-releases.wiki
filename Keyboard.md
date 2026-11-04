@@ -1,66 +1,75 @@
 # Keyboard
 
-`mod` = Ctrl, or ⌘ on macOS. Everything is remappable in the **Keymap editor** — the list of
-actions with their current combos; click to rebind, or reset to default.
-
----
+`mod` means Command on macOS and Ctrl elsewhere. Config → shortcuts lists remappable actions,
+their bindings and conflicts. Context-menu actions can also receive bindings there.
 
 ## Panels
 
-| key | action |
+| Key | Action |
 |---|---|
-| `1` | scope sidebar |
-| `2` | scenes sidebar |
-| `3` | palette |
-| `4` | harmony sidebar |
-| `5` | deck (the card chain) |
-| `mod+6` | LockGraph |
-| `mod+K` | command palette |
-| `mod+2` `mod+3` | radial pickers: scenes, presets |
+| `1` | Scope |
+| `2` | Scenes |
+| `3` | Palette |
+| `4` | Harmony |
+| `5` | Deck |
+| `6` | Buses |
+| `7` | Macros |
+| `mod+2` | Scene radial picker |
+| `mod+3` | Preset radial picker |
+| `Escape` | Cancel the current interaction or selection; open MENU when unclaimed |
+
+Scope, Scenes and Macros share the left dock. Palette, Harmony and Buses share the right dock.
+Each dock shows one panel; the two docks operate independently.
 
 ## Editing
 
-| key | action |
+| Key | Action |
 |---|---|
-| `mod+S` | save session |
-| `mod+Z` | undo |
-| `mod+Shift+Z` / `mod+Y` | redo |
-| `mod+C` / `mod+X` / `mod+V` | copy / cut / paste |
-| `mod+D` | duplicate block |
-| `Backspace` | delete the selected block |
-| `Escape` | close, deselect |
+| `mod+S` | Save session |
+| `mod+Z` | Undo |
+| `mod+Shift+Z`, `mod+Y` | Redo |
+| `mod+C`, `mod+X`, `mod+V` | Copy, cut, paste |
+| `mod+D` | Duplicate the selected block, or the selected palette preset |
+| `Backspace`, `Delete` | Delete the batch, selected subtree, or selected block |
 
-## The canvas
+## Canvas
 
-| key | action |
+| Key | Action |
 |---|---|
-| arrows | cell navigation inside a block |
-| `Space` | toggle the cell on / off |
-| `Enter` | fill the cell with the current preset |
-| `[` `]` | previous / next preset |
-| `,` `.` | previous / next block |
-| `=` `-` | cell density up / down |
+| Arrows | Navigate cells; at tree level, navigate parents, children and siblings |
+| `Space` | Toggle the selected sound cell |
+| `Enter` | Fill a sound cell with the selected preset; descend at tree level |
+| `[`, `]` | Previous or next preset in the radial picker |
+| `,`, `.` | Previous or next block |
+| `=`, `-` | Increase or decrease sound-cell density |
 
-## Modifiers while dragging
+Data cells accept value copy and paste into other data cells. Space, Enter and density keys
+leave their values unchanged.
 
-| modifier | effect |
+## Pointer modifiers
+
+| Gesture | Action |
 |---|---|
-| `Shift` | four times finer — on any knob or swing drag |
-| `⌥` | drag a layer between scopes, in the param inspector |
+| Shift + knob drag | Fine adjustment |
+| Shift while finishing ordinary arm assignment | Keep the source aimed for another target |
+| Shift + block-frame click | Add or remove a block from the selection |
+| Shift + marquee | Extend the block selection |
+| Alt + drag, or middle-button drag | Pan the canvas |
+| Alt + click on a block's top frame | Cut at the marked column boundary |
+| Double-click a knob | Restore its default or initial value |
 
----
+Numeric drag fields support typing and arrow keys; Shift scales an arrow step by 10 and Alt
+by 0.1. A rounded readout preserves the underlying value's precision.
 
-## The command palette
+## Focused deck controls
 
-`mod+K` searches by name across:
+| Key | Action |
+|---|---|
+| `Insert`, `+`, `Shift+Insert` | Open an insertion slot |
+| `Alt+Left`, `Alt+Right` | Move the focused card |
+| `Delete`, `Backspace` | Remove the focused card |
+| `b` | Bypass the focused card |
 
-- **parameters** — jumps to the knob;
-- **locks** — jumps to the card;
-- **actions** — everything with a keymap entry, whether or not it is bound.
+These deck keys apply while a card or insertion slot has focus.
 
-With a **block** selected it also offers `width` and `height`; with a **tree node**, `weight`.
-
-The palette is the fastest route to anything you have not bound, and it is the fastest way to
-find out what an action is called.
-
-See also: [[Interface]], [[Tensor]].
+See [[Interface|Interface]], [[Tensor|Tensor]] and [[Blocks and Cells|Blocks-and-Cells]].
