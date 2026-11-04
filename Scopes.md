@@ -1,110 +1,95 @@
 # Scopes
 
-A scope is a level at which values and modulators are declared. It decides two things and
-only two: the **window** (when the modulator acts) and the **rank** (who wins a conflict).
+A scope defines a modulator's activity window and its position in value composition.
+Preset, tree-node, place, block and cell scopes form a hierarchy.
 
----
+## Levels
 
-## 1. The four levels
+| Scope | Rank | Window |
+|---|---|---|
+| Preset | 0 | A playing voice's articulated note window |
+| Tree node | Twice its tree depth | The node's share of its parent's window |
+| Place | One above its container's rank | The child position in a sequence or order |
+| Block | Twice its depth | The block's interval |
+| Cell | Twice its depth | The occupied cell's step window |
 
-| scope | notation | rank | window | typical use |
-|---|---|---|---|---|
-| preset | `p:<id>` | 0 | the window of whatever cell is playing it | the sound's base; parameter gates |
-| tree node | `n:<id>` | 1+ | the node's share of its parent's window | section modulation, per-branch behaviour |
-| block | `b:<id>` | n | the block's interval in the tree | phrase-wide gestures |
-| cell | `c:<cid>` | n+1 | one slot | per-step gestures, slices |
+A deeper scope has greater rank. A place sits between its container and the seated child.
+Base locks resolve by rank. Arm kinds and combine modes determine how contributions fold;
+`over` connections at the same rank follow declaration order, with the last taking precedence.
+See [[Value Composition|Value-Composition]] and [[Arm Kinds|Arm-Kinds]].
 
-**Rank is depth.** The preset is rank 0 — the most senior. Inside the tree, a deeper container
-is junior to a shallower one. A cell is junior to its block, which is junior to the node that
-holds it.
+## Preset
 
-**The rule, and there is only one:** *the deeper scope overrides the more senior one.* It
-applies identically to base parameter values, to modulation layers, and to several writers of
-one inlet. There are no per-feature precedence tables.
+A preset is shared by every row and scene that uses it. Editing it changes every use.
+Its modulators follow its playing voices and articulation. HOLD joins adjacent cells into a
+single window; other attacks create their own windows.
 
-### Preset scope is global
+Preset ramps and clock functions count actual window starts. Simultaneous starts of the same
+preset within one row/scene share one counter step. A `span` distributes a form over
+successive counted windows.
+Polyphonic windows can retain separate release tails. See [[Modulators|Modulators]] and
+[[Windows|Windows]].
 
-A preset is one object shared by every row and scene that uses it. A preset modulator acts
-wherever a cell of that preset plays, and its window is that cell's window. Editing a preset
-edits it everywhere.
+Preset layers apply to the preset's voice processing. Node and block decks have their own
+parameter composition and exclude preset-level modulation.
 
-Preset modulators get a **copy in every row**, and those copies are linked into cross-row
-chains automatically, which is what lets a preset func gate be a target from any scope of any
-row.
+## Tree node
 
-### Tree-node scope
+A node receives a window from its parent operator. An unchosen branch has no active window.
+A node modulator runs while its branch is active and covers the descendants inside that window.
 
-The window equals the share of phase the node occupies in its parent. A modulator on a branch
-container acts exactly when that branch is chosen and playing — and does not exist at all in
-the iterations where the branch is not chosen. See [[Randomness]].
+A node also owns a processor deck. It processes the sum of the descendants routed through it.
+Deck processors persist through silence; their parameters receive the applicable node, parent
+and descendant layers. The LANE module divides that summed signal into frequency bands.
+See [[Decks|Decks]].
 
-### Block scope
+## Place
 
-A modulator here sees every cell of the block, across the whole of the block's interval. With
-`height > 1` all lanes are inside the same block window.
+A sequence or order has one place per child position. In a sequence, a position keeps its
+child; in an order, the draw determines which child occupies it on each iteration.
 
-### Cell scope
+Places hold ramps and funcs. They have no parameter locks, effects, deck or output destination.
+Their rank is between the container and the seated child. The container's deck and decks above
+it receive their modulation; the seated child's own deck is outside that fold.
 
-The minimal element. Its window is one slot. This is the scope the cell context menu creates
-into, and the one that wins every conflict.
+Select a place in the node editor's modulator-scope selector. Inserting a child inserts an empty
+place; deleting a child removes that place and its modulators. Reordering children preserves
+place positions. Choice and parallel keep places dormant until the operator changes back.
 
----
+## Block
 
-## 2. The two meanings of "parameter"
+A block's window spans all its columns and rows. Block modulators start once for that window.
+An arm's count controls can select a finer trigger source when supported.
 
-This distinction is load-bearing and the interface reproduces it as two adjacent controls on
-every card.
+A sound block accepts parameter locks, effect locks, ramps, effect ramps, funcs and a processor
+deck. A data block accepts ramps and funcs as sources. Data cells carry numeric points and
+have no individual cell scopes. See [[Data Blocks|Data-Blocks]].
 
-**As a name.** A modulator with a scope and a parameter name lays a *layer on the name*: it
-applies to every sounding cell inside the scope whose preset has that parameter. This is the
-step-sequencer "param lock", generalised to a hierarchy.
+## Cell
 
-**As an inlet of a node.** The same parameter as a field of a concrete modulator — a ramp's
-`from`, a quantiser's `value` — is a **separate object with its own address**, driven
-point-to-point (`⇢ target`) or by subscription (`listen`).
+An occupied sound cell has the deepest scope on its path. It accepts parameter and effect
+locks, ramps, effect ramps and funcs. Density 0 creates a rest with no cell window.
 
-"Are we modulating the parameter in general, or one input of one node" is one of the two or
-three distinctions the whole system rests on. See [[Routing]].
+For example, a preset base of 0.2, a block lock of 0.4 and a cell lock of 0.9 resolve as
+follows:
 
----
+| Location | Base value |
+|---|---|
+| Locked cell | 0.9 |
+| Other cells in that block | 0.4 |
+| Same preset outside the block | 0.2 |
 
-## 3. The cascade, numerically
+Removing a lock exposes the next applicable base. Arm contributions are composed on that base.
 
-Let `grPos` be declared as: preset base `0.20`; a block lock `0.40`; a lock on cell `c:3` of
-`0.90`.
+## Locks and connections
 
-- cell `c:3` reads **0.90** — its own channel exists, and it is deepest;
-- the block's other cells read **0.40**;
-- cells of other blocks of the same preset read **0.20**.
+A parameter lock addresses a parameter by name within its scope. A ramp or func supplies a
+source; an arm connects that source to a concrete parameter or modulator inlet. Each connection
+has its own mapping and composition settings. A named custom bus can distribute a control
+signal among several readers. See [[Routing|Routing]].
 
-Delete the cell lock and `c:3` immediately reads 0.40 — **with no recompilation**. Delete the
-block lock and it reads 0.20. The mechanism is not a priority list: it is the
-**existence or absence of a channel** in the cascade, resolved every tick.
+The Scope sidebar follows the selected cell, block or node. It contains exact numeric settings,
+modulator rails and the relevant output controls. Ramps and funcs inserted into a place use
+that place's window and rank. Empty rails start folded for each owner.
 
-That is why deleting a lock is instant and why there is no "revert to default" command — the
-default is what is left when you remove the thing that was covering it.
-
----
-
-## 4. Scope colours and the scope bus
-
-Each rank has a colour, used consistently on the canvas, in the cards and in the scope bus
-(the left panel). The scope bus shows, for whatever is selected: the base value, every layer
-in rank order, and the composed result. See [[Value Composition|Value-Composition]] and
-[[Reference]] for the colour table.
-
----
-
-## 5. Choosing a scope in practice
-
-The question to ask is *how long should this gesture be*, because the scope answers it:
-
-- the gesture should last **one hit** → cell scope;
-- the gesture should span **a phrase** → block scope;
-- the gesture should span **a section, or only happen on one branch** → node scope;
-- the gesture belongs to the **instrument rather than the arrangement** → preset scope.
-
-If you find yourself wanting a cell-scope modulator to keep running past its cell, you want
-the preset's window tail instead — see [[Windows]] §3.
-
-See also: [[Windows]], [[Modulators]], [[Value Composition|Value-Composition]].
+See [[Tensor|Tensor]], [[Tree Operators|Tree-Operators]] and [[Windows|Windows]].
