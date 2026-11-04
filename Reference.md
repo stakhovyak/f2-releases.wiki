@@ -1,192 +1,155 @@
 # Reference
 
-Tables, and a glossary. Everything here is stated in full on its own page; this is for looking
-up rather than reading.
+## Ramp forms
 
----
-
-## Forms
-
-| form | parameters | periodicity | depends on the iteration |
-|---|---|---|---|
-| `lin` | — | 1 cycle / window | no |
-| `exp` | — | 1 cycle / window | no |
-| `log` | — | 1 cycle / window | no |
-| `sin` | — | 1 cycle / window | no |
-| `lfo` | `rate` `morph` | `rate` cycles / window | no |
-| `step` | `hold` | 1 cycle / window | no |
-| `slew` | `hold` | 1 cycle / window | no |
-| `drift` | `speed` | aperiodic | no |
-| `rand` | `rate` | `rate` steps / window | **no** — a fixed pattern |
-| `dice` | `rate` `seed` `span` | `rate` rolls / window | **yes** — re-deals |
-| `env` | `peak` `susl` | 1 cycle / window | no |
-
-Formulas: [[Forms]] §Exact formulas.
-
-## Form inlets
-
-| inlet | fallback | purpose |
+| Form | Behavior | Controls |
 |---|---|---|
-| `from` | 0 | the form's start |
-| `to` | 1 | the form's end |
-| `rate` | 1 | periods or steps per window |
-| `peak` | `to` | the `env` peak |
-| `susl` | midpoint | the `env` sustain level |
-| `speed` | 4 | `drift` density |
-| `hold` | 4 | `step` / `slew` step count |
-| `morph` | 0 | `lfo` shape: sine → triangle → square |
-| `phase` | the window phase | replaces time; wrapped 0…1 |
-| `seed` | the iteration seed | replaces the `dice` seed |
+| `lin` | Linear sweep. | From, to. |
+| `exp` | Exponential sweep. | From, to. |
+| `log` | Cubic approach to the end value. | From, to. |
+| `sin` | Cosine ease-in-out. | From, to. |
+| `lfo` | Repeated oscillation. | Rate, morph. |
+| `step` | Equal time steps and levels. | Steps. |
+| `slew` | Stepped levels with transitions. | Steps. |
+| `rand` | Seeded random steps, minimum four. | Rate, seed. |
+| `dice` | Seeded random steps, minimum one. | Rate, seed. |
+| `drift` | Smooth seeded motion. | Speed, seed. |
+| `env` | Window body and separate release. | Shape, stages, curves. |
+
+`span` distributes a form across successive window starts. Phase writers follow the inlet
+composition rules. See [[Forms]] and [[Randomness]].
+
+## ENV
+
+| Setting | Meaning |
+|---|---|
+| Shape | ADSR, AHDSR, AR, AD, PLUCK, SHOT or SEGS. |
+| Model | Analog, Digital or Relative; Relative evaluates like Digital. |
+| Attack, hold, decay | Fractions of the body window. |
+| Sustain | Level within the from/to range. |
+| Release | Duration in beats after the source window closes. |
+| SEGS R point | Boundary between the drawn body and release. |
+| Curvature | Adjustable stage curves in Digital and Relative. |
+
+AD and SHOT finish within their body. HOLD joins adjacent note windows. Simultaneous voices
+of one preset within one row/scene share a span step; voice releases remain independent. See
+[[Windows]].
 
 ## Func processors
 
-| processor | `amount` | behaviour |
-|---|---|---|
-| `lag` | time, beats | one-pole smoothing towards the input |
-| `slew` | speed, units/beat | rate limiting |
-| `quantize` | levels N (2…32) | snap to N equal levels in `[lo, hi]` |
-| `s&h` | frequency, per beat | periodic sampling |
-| `fold` | gain (1…8) | wavefold around the range centre |
-| `tsh` | — | sample on the `clock` edge |
-| `cmp` | threshold | `input > threshold` → `hi`, else `lo` |
-| `latt` | a list of values | snap to the nearest element |
-| `count` | steps N | count `clock` edges: a staircase `lo → hi` |
+| Group | Processors |
+|---|---|
+| Smoothing and selection | `lag`, `slew`, `quant`, `s&h`, `fold`, `latt` |
+| Arithmetic | `×`, `+`, `−`, `÷`, `\|Δ\|`, `mod`, `lerp`, `min`, `max` |
+| Logic | `cmp`, `>`, `<`, `≈`, `in`, `and`, `or`, `xor`, `not`, `schm` |
+| Clock and state | `tsh`, `count`, `flip`, `↑edg`, `↓edg`, `∫`, `eucl`, `prob` |
 
-Time constants are in **beats**, so they rescale with tempo.
+`count`, `flip`, `eucl` and `prob` use clock input and settings. With clock unconnected,
+they and `tsh` trigger on window onset. An explicit clock triggers when it rises through
+0.5. The integrator resets only from an explicit clock. Time quantities use beats.
 
-## Channels and listen selectors
+See [[Func]] for each operation and its controls.
 
-| selector | channel | exists |
-|---|---|---|
-| `m:1` … `m:4` | `m:<k>/#value` | always |
-| `win` | `<scope>/~win` | within the scope's window |
-| `win:up` | `<parent>/~win` | within the parent's window |
-| `@<uid>` | `<scope>/@<uid>` | within the modulator's window |
-| `=<param>@<cid>` | `<cell>/=<param>` | always |
-| `bus:<name>` | a user-named channel | while something writes it |
-| `sc:<name>` | unit telemetry | while the writer is alive (0.5 s TTL) |
+## Sources
 
-## Combine modes
+| Selector | Signal |
+|---|---|
+| `m:<index>` | Global macro. |
+| `win` | Own window phase. |
+| `win:up` | Parent window phase, where available. |
+| `@<uid>` | Modulator output. |
+| `=<param>@<cell>` | Composed cell parameter. |
+| `bus:<name>` | Custom control bus. |
+| `sc:<name>` | Audio-unit telemetry. |
+| `pick:<id>` | Current tree decision. |
+| `roll:<id>` | Decision used by structural modulation. |
+| `data:<block>:<row>` | Data-row signal. |
 
-| mode | symbol | semantics |
-|---|---|---|
-| `over` | over | replace — base-reactive |
-| `sum` | + | add |
-| `mul` | × | multiply — ducking, sidechain |
-| `min` | min | element-wise minimum |
-| `max` | max | element-wise maximum |
+Data and roll sources also expose activity gates. Window phase is a ramp from zero to one;
+its direct connection to a clock crosses the clock threshold near mid-window.
 
-Non-`over` layers apply **on top of** all `over` layers, regardless of rank.
+See [[Routing]] and [[Arm Kinds|Arm-Kinds]].
 
-## Scope ranks and colours
+## Composition
 
-| scope | rank | colour |
-|---|---|---|
-| preset | 0 — senior | gold |
-| tree node | by depth | green |
-| block | deeper | blue |
-| cell | junior | red |
+| Mode | Operation |
+|---|---|
+| `over` / `override` | Replace with a base-reactive value. |
+| `sum` / `+` | Add. |
+| `mul` / `×` | Multiply. |
+| `min` | Select the smaller value. |
+| `max` | Select the larger value. |
 
-**The deeper scope overrides the more senior one.** Everywhere, without exception.
+Override layers apply from senior to junior scope; equal-rank declarations apply in order,
+with the last active one winning. Arithmetic layers follow. Final values use the parameter's
+range. Decks use the scope and targeting of their holder.
+
+Arms expose `add` and `duck` landings. Additive depth uses destination units; ducking uses a
+ratio. Custom bus folds govern control writers; audio writers sum independently.
+
+See [[Value Composition|Value-Composition]].
 
 ## Tree operators
 
-| operator | name | each child gets |
+| Operator | Timing | Weights |
 |---|---|---|
-| `~q` | seq | an equal share, in order |
-| `~w` | wseq | a share proportional to its weight, in order |
-| `~c` | par | the whole parent window |
-| `~r` | rand | one child per iteration, equal odds |
-| `~rw` | wrand | one child per iteration, odds by weight |
+| Sequence | Ordered portions of the parent window. | Duration shares. |
+| Order | A drawn arrangement in configured slots. | Stickiness. |
+| Parallel | Children share the parent window. | Leader priority. |
+| Choice | One selected child receives the window. | Selection odds, with optional transition memory. |
 
-## Cell rhythm signatures
-
-`none` · `dot` ♩. · `stacc` • · `tenuto` — · `accent` > · `marcato` ^ · `flam` ♪♩ ·
-`roll` ≋ · `swing` ⌒ · `push` → · `trip` ₃ · `rest23` ‿♩
+See [[Tree Operators|Tree-Operators]] for leader, slot and matrix rules.
 
 ## Articulation
 
-| mode | gate-off | effect |
-|---|---|---|
-| RE-ATK | before the next onset (`dur × 0.85`) | percussive, with air |
-| LEGATO | just before the boundary | retriggers with no audible gap |
-| HOLD | just after the boundary | one merged gate across the run |
-
-`WIN+n` — the modulation window's tail past the gate: **0 · ¼ · ½ · 1 · 2 beats**.
-
-## The unit contract
-
-Required controls: `out` `gate` `t_trig` `amp` `i_free` + `atk dec sus rel curve`; `freq` if
-pitched. A processor also declares `chainIn = -1`. Port inputs: `fmIn` `srcIn` `carIn` `modIn`
-`exIn` `kerIn` `trigIn`, with `−1` meaning unconnected.
-
-Full contract: [[Writing Synths|Writing-Synths]] §2.
-
-## Ports and defaults
-
-| | |
+| Mode | Behavior |
 |---|---|
-| sclang OSC | 57120 |
-| scsynth | 57110 |
-| the core's UI gateway | 57140 |
-| the core's OSC in | ephemeral, self-registered |
-| the core's tick | 60 Hz |
-| the UI stream | ~30 Hz |
-| the minimum eval gap | 0.12 s |
-| ack grace | 2 beats |
-| `sc:` channel TTL | 0.5 s |
+| RE-ATK | Retrigger each event with a gap. |
+| LEGATO | Retrigger at connected boundaries with minimal separation. |
+| HOLD | Retain one voice and gate through adjacent same-lane events. |
 
----
+`WIN+n` extends eligible modulation windows by a nonnegative duration in beats. ENV uses its
+source body window and separate release. See [[Polyphony]] and [[Windows]].
+
+## Audio and files
+
+| Item | Role |
+|---|---|
+| Preset chain | Instruments and processors allocated per voice. |
+| Deck | Processing on a preset, node or block output. |
+| Node splitter | One full-band path or two/three band chains followed by ALL. |
+| Rack bus | Input to a global rack chain. |
+| Custom bus | Named, independent control and audio streams. |
+| `Synths/` | Custom SynthDefs and presets. |
+| `Effects/` | Effect functions. |
+| `Samples/` | WAV, AIF, AIFF, FLAC and OGG assets. |
+| `f2_sessions/` | Saved documents. |
+| `Recordings/` | Default destination for stereo 24-bit WAV takes. |
+
+Config can select another recording folder. Filenames use the saved session name or `f2`,
+followed by date, time and a collision suffix when needed.
 
 ## Glossary
 
-**Base** — a parameter's value from the `#` channel cascade, without modulation.
+| Term | Definition |
+|---|---|
+| Arm | A source-to-target modulation assignment with its own depth and kind. |
+| Base | Stored parameter value before active modulation. |
+| Carrier | The tree occurrence supplying a data stream's window. |
+| Channel | A named control value with defined activity. |
+| Data block | Numeric rows with hold, line, smooth or const interpretation. |
+| Deal | A seeded pattern used by a random source. |
+| Epoch | Structural restart state participating in scheduling and seeds. |
+| Iteration | One loop of a row. |
+| Layer | A contribution to a parameter's composition. |
+| Rank | Scope precedence used by composition. |
+| Roll | Resolved tree decisions for an iteration. |
+| Scope | A preset, tree node, block or cell owning values and modulators. |
+| Span | Number of window-onset slices occupied by one form cycle. |
+| Stage | Audio connection between adjacent cards. |
+| Take | One recording of the final mix. |
+| Variant | A resolved tree arrangement or a selected SynthDef graph. |
+| Window | Interval in which a scope is active. |
+| Writer | A source contributing to an inlet, parameter or bus. |
 
-**Channel** — a named value in the shared path space. May be absent, and absence is meaningful.
-
-**Combine** — the mode a layer or contribution applies in: over, +, ×, min, max.
-
-**Deal** — a concrete `dice` pattern, determined by a seed.
-
-**Epoch** — the counter of structural scene restarts; it enters the seeds.
-
-**Gate** (modulation) — a preset func on a parameter, serving as the common entry point for
-writers of every scope.
-
-**Iteration (`iter`)** — a row's loop number since the start of time.
-
-**Layer** — a modulator's contribution to a parameter's composition.
-
-**Pin** — fixing a deal with a constant seed.
-
-**Rank** — scope depth. The junior (deeper) overrides the senior.
-
-**Scope** — a node of the hierarchy (preset / tree container / block / cell) that owns
-modulators; it defines a window and a rank.
-
-**Segment** — a cell's interval in loop phase, with the ready windows of every scope on its
-path.
-
-**Span** — stretching a form's life cycle over N iterations.
-
-**Stage** — a private bus between two cards of a chain.
-
-**Subscription (listen)** — a channel source for an inlet, with an attenuverter and a mode.
-
-**Value stack** — the panel showing one parameter's full cascade: base → gates → layers →
-final.
-
-**Variant** — a complete resolution of every random branching of the tree for one iteration; a
-flat list of segments with precomputed windows.
-
-**win-LED** — the open-window indicator on a modulator card.
-
-**Window** — the interval of loop phase in which a scope exists; computed when the variant is
-compiled.
-
-**Window contract** — *a modulator acts exactly within its window; outside it its output is
-absent and its readers fall back.*
-
-**Window phase** — normalised time inside a window, 0…1; the argument of every form.
-
-**Writer** — a modulator routed into a target's inlet (`⇢ target`).
+See [[Home]] for the full index.
