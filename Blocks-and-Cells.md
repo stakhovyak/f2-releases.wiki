@@ -1,151 +1,123 @@
 # Blocks and Cells
 
-The canvas is the structure editor of one scene. It holds **blocks**, and the
-[[tree|Tree-Operators]] that wires them into loop phase.
+The canvas edits one scene's tree and blocks. Each tree operator distributes its window to
+children. A block divides its received window evenly among its columns.
 
----
+## Block geometry
 
-## 1. The tuplet
+**Width** is the number of time columns, from 1 to 32. **Height** is the number of simultaneous
+rows. All rows share the column grid. Different simultaneous subdivisions require separate
+blocks under a parallel operator.
 
-Before the geometry, the idea the geometry serves.
+Changing width changes the subdivision of the same window. Five columns in a half-loop window
+occupy five equal parts of that half-loop. A block's duration comes from its tree position and
+the scene row's duration.
 
-A container does not schedule events. It takes the **window of loop phase** its parent gave
-it and **divides that window among its children**. A block is the leaf of that division: it
-takes whatever window reaches it and splits it evenly across its columns.
+The frame has equal margins on all four sides. Click it to select the block and its deck;
+drag it to move the block in the tree. Editing the contents preserves the current deck subject.
+The top-frame dots and right-click open the block menu. Every column separator uses the same
+colour.
 
-So a block of 5 columns under a container that got half the loop is a quintuplet over that
-half — not because anything was labelled a quintuplet, but because five equal parts of a
-window is what a quintuplet *is*. There is no bar, no time signature and no quantisation grid
-anywhere in the system; there is only the recursive division of a window.
+Drag the right edge to resize width or the bottom edge to resize height. The resize preview
+marks cells that would be removed. Releasing commits the change; Escape cancels it.
 
-That is why changing a block's width is a **rhythmic** edit and not a layout one, and why
-`~w` with weights `1:3` states a rhythm.
+## Cutting
 
----
+Hold Alt over the top frame or just above it. A marker selects the nearest column boundary;
+click to cut there. An Alt drag pans the canvas. One-column blocks and `const` data blocks
+cannot be cut.
 
-## 2. Blocks
+The left part retains the original block; the right part receives the remaining columns in
+all rows and a copy of the block's locks, modulators and deck. Moved cells keep their contents.
+Every reference to the block is split. The whole operation is one undo step.
 
-A block is a rectangle of cells: **`width`** columns (time slots) and **`height`** rows
-(parallel lanes).
-
-### Width — the subdivision
-
-The block's window is split into `width` equal slots. The rhythmic character of a width is
-exactly the character of that division against whatever the block sits inside:
-
-| width | over a whole 4-beat loop | over a `~w 1:3` first child (1 beat) |
-|---|---|---|
-| 1 | one event per loop | one event per beat |
-| 2 | halves | eighths |
-| 3 | a triplet across the loop | triplet sixteenths |
-| 4 | quarters | sixteenths |
-| 5, 7 | quintuplet / septuplet feel | fast irrational subdivisions |
-| 8, 16 | eighths, sixteenths | thirty-seconds, sixty-fourths |
-
-The interesting widths are the ones that do not divide the parent evenly — 3, 5, 6, 7, 9 —
-because their slot boundaries land between the boundaries of everything around them. Stacking
-two blocks of coprime width under `~c` is the cheapest polyrhythm in the system (see
-[[Tree Operators|Tree-Operators]] §`~c`).
-
-Set width from the block section of the sidebar or from the palette commands
-(`width 1/2/4/8/16`; any integer is valid, the presets are just the common ones).
-
-### Height — the lanes
-
-With `height > 1` the block unfolds into a **parallel of lanes**. Each lane is an independent
-sub-block in time — every lane's row of cells is laid across the *same* window — and a cell
-is addressed by `(x, y)`.
-
-Height is *not* a polyrhythm device: all lanes share the block's column grid, so lane 2's
-column 3 starts at the same phase as lane 1's column 3. Height gives you **simultaneity** —
-a chord, a kick under a hat, one preset layered on another. For different subdivisions at the
-same time you need `~c` with two blocks of different width.
-
-### Block identity and reuse
-
-One block may be referenced from several places in the tree. Every reference forms its **own
-scope path and its own windows** while sharing the block's content: edit the cells once, hear
-them in every position. To modulate two positions differently, use a block **copy** — a copy
-has its own identifiers, hence its own scopes.
-
-A block also carries its own modulators and locks (block scope, see [[Scopes]]), and a
-`tensorWeight` used by the parent's `~w` / `~rw`.
-
----
-
-## 3. Cells
-
-A cell carries five things:
-
-| field | meaning |
+| Parent | Result |
 |---|---|
-| preset | which instrument fires |
-| **density** | 0 = a pause; 1 = one event; n > 1 = n events inside the slot |
-| **rhythm** | an optional articulation signature applied inside the slot |
-| modulators | cell-scope modulators (the deepest scope — see [[Scopes]]) |
-| locks | cell-scope parameter and fx locks |
+| Sequence | Two direct children; the original duration weight is divided by their widths |
+| Order | Two direct children; the slot duration is divided by width and both keep the original stickiness |
+| Other | A sequence containing both parts replaces the reference and retains its weight and output |
 
-### Density
+For an 8-column block of weight 1 cut into 3 and 5 columns under a sequence, the weights become
+3/8 and 5/8. Under an order, its ordering rules can seat the two parts separately. Existing
+sequence and order parents receive no extra wrapper.
 
-`density = 0` is a **pause**, and it is a stronger statement than "no sound". The slot still
-occupies its share of time, but **no segment is produced**: within that interval the cell's
-scope window does not exist, so neither the sound nor the modulation of that slot exists.
-Pauses are how you cut a window, not merely how you stay quiet.
+## Selection and movement
 
-`density = 1` is one event at the start of the slot.
+Drag on empty canvas to select blocks with a marquee. Shift extends the selection;
+Shift-clicking a frame toggles that block. Clicking empty space or Escape clears the selection.
+Middle-button or Alt dragging pans. During editing drags, approaching a canvas edge pans
+in that direction.
 
-`density = n > 1` subdivides the slot into `n` events — a ratchet. The subdivision is the
-slot's own window, so a density of 3 in a slot of a 5-wide block under a `~w` child is fifteen
-irrational subdivisions of that child's window, and it is still exact.
+A selection can be deleted or wrapped into sequence, parallel, choice or order. Wrapping uses
+the deepest container holding all selected blocks. Fully selected subtrees remain intact.
+The wrapper takes the summed weights under sequence or choice, and the greatest weight under
+parallel or order.
 
-Density is a per-cell integer, so it is the natural target for a modulator: a `dice` form on
-the density parameter of a block-scope lock makes a slot that ratchets sometimes.
+Delete removes the batch first, otherwise the last selected subtree, otherwise the selected
+block. Deleting a subtree removes blocks that have no remaining reference.
 
-### Rhythm signatures
+## Reuse and output
 
-An optional articulation applied *inside* the cell's slot. It shapes when the hit falls and
-how long it lasts, without changing the slot's boundaries.
+A block can appear at several positions. Each reference has its own window and parent weight;
+all references share the block's cells and block-level settings. Duplicating creates independent
+content and identifiers.
 
-| id | mark | what it does |
-|---|---|---|
-| `none` | — | the event at the slot's start, the slot's length |
-| `dot` | ♩. | dotted: 3/4 of the slot then a rest |
-| `stacc` | • | staccato: 1/2 then a rest |
-| `tenuto` | — | tenuto: overlaps into the next slot |
-| `accent` | > | the same timing, louder |
-| `marcato` | ^ | loud and short |
-| `flam` | ♪♩ | a grace note before the hit |
-| `roll` | ≋ | a buzz roll with a crescendo |
-| `swing` | ⌒ | 5/8 + 3/8 inside the slot |
-| `push` | → | anticipation: a rest then the hit |
-| `trip` | ₃ | three subdivisions |
-| `rest23` | ‿♩ | a rest then 2/3 of a triplet |
+The block editor's **Out** section contains **rack buses** and **custom buses**. It edits the
+block's first tree reference. Clicking the selected destination clears it and restores
+inheritance. Data blocks have no audio output. See [[Tree Operators|Tree-Operators#out]].
 
-Signatures compose with **articulation mode** ([[Palette]]) rather than replacing it: the
-signature decides the shape inside the slot, the articulation decides what happens at the
-boundary between slots.
+## Sound cells
 
----
+| Field | Meaning |
+|---|---|
+| preset | Instrument and processing chain used by the cell |
+| density | 0: rest; 1: one event; greater integers: repeated events within the step |
+| rhythm | Timing and articulation pattern within the step |
+| locks | Cell parameter and effect values |
+| modulators | Cell ramps, effect ramps and funcs |
+| harmony arms | Notes or harmonic degrees assigned to the cell |
 
-## 4. The cell context menu
+A stroke beginning in an empty cell draws the selected preset. A stroke beginning in an
+occupied cell erases. Its mode stays fixed across that block, and skipped pointer positions
+are filled along the stroke. Each stroke is one undo step.
 
-Right-click a cell:
+A single click on a cell of the selected preset clears it; a single click on another preset's
+cell replaces it. With multiple presets selected in Palette, a click lays their stack down
+the column and grows the block to fit. This stack placement is a single action.
 
-- create a **param** (a constant lock), a **ramp**, a **lock-ramp**, an **oscillator** (a ramp
-  with an lfo form), or an **fx lock** — all created at **cell scope**;
-- set the rhythm signature;
-- jump to the cell's section of the sidebar.
+Density 0 leaves the step's time in place and removes its event and cell window. Density 1
+places one event at the start. Higher integer density divides the step into repeated events.
+The cell editor accepts density from 0 to 8.
 
-Creating a modulator from here is the fastest way into [[Modulators]], and the scope it lands
-in is the one this page has been about: the deepest one, the one whose window is a single
-slot.
+## Rhythm
 
----
+Rhythm signatures shape events inside the cell step. Preset articulation controls how the
+resulting events join or retrigger.
 
-## 5. What selection means
+| Rhythm | Behaviour |
+|---|---|
+| none | One full-length event |
+| dot | Three-quarter event, then rest |
+| stacc | Half-length event, then rest |
+| tenuto | Lengthened event, overlapping the following step |
+| accent | Increased level |
+| marcato | Increased level and shorter duration |
+| flam | Grace event followed by the main event |
+| roll | Repeated events with rising level |
+| swing | Unequal paired subdivisions |
+| push | Rest followed by the event |
+| trip | Three subdivisions |
+| rest23 | Rest on the first triplet subdivision, events on the remaining two |
 
-Selecting a cell, a block or a tree node sets the **scope** the sidebar shows and the scope a
-new modulator will be created in. That single click decides both the window a modulator gets
-and the rank it carries in a conflict. See [[Scopes]].
+## Cell editing
 
-See also: [[Tree Operators|Tree-Operators]], [[Windows]], [[Scenes]].
+The context menu opens the cell editor, copies or pastes a cell or lock set, opens density
+and rhythm controls, fills a row or block, clears a row, removes locks or clears the cell.
+Existing harmony-arm entries open their floating editors.
+
+The Scope sidebar's cell tab provides precise values and insertion rails for parameter locks,
+effect locks, ramps, effect ramps and funcs. A data cell opens its block's value editor.
+See [[Data Blocks|Data-Blocks]].
+
+See [[Scopes|Scopes]], [[Tree Operators|Tree-Operators]], [[Harmony|Harmony]]
+and [[Keyboard|Keyboard]].
