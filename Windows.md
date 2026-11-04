@@ -1,106 +1,118 @@
 # Windows
 
-The window is the mechanism the rest of the system is built on. One page, and it is short,
-because there is not much to it once stated.
-
----
+A window is the interval in which a scope's modulation is active. Its local phase runs from
+0 to 1 across that interval.
 
 ## 1. Definition
 
-The **window of a scope** is the interval `[w0, w1)` of loop phase, computed when the variant
-is compiled.
+| Scope | Window |
+|---|---|
+| Cell | Its active slot. |
+| Block | Its interval in the tree. |
+| Container | Its interval within its parent. |
+| Preset | The playing note's cell or merged HOLD run. |
 
-- a cell's window is its slot;
-- a block's window is its interval in the tree;
-- a container's window is its share of its parent's;
-- a preset's window is the window of the cell currently playing it.
-
-**Window phase** is `wp = (phase − w0) / (w1 − w0)`, running 0 → 1 across the window. **Every
-modulator form is evaluated from the window phase of its own scope.** That is the whole of
-the "a form always lives a complete life" property: a ramp does not know how long a second is,
-only that it is at 0.37 of its window.
-
----
+For window boundaries `[w0, w1)`, phase is `(position − w0) / (w1 − w0)`. Ordinary ramp
+forms use this phase, modified by span or an explicit phase input.
 
 ## 2. The window contract
 
-> A modulator acts exactly inside the window of its scope. Outside the window its contribution
-> is **absent**, its output channel `@uid` is **deleted from the channel space**, and any
-> reader of that channel falls back to its own value. Inside the window the form runs one
-> complete cycle from start to finish.
+An ordinary modulator contributes within its source window. At closure its live output
+becomes absent; receiving inlets use their fallback and parameter layers stop contributing.
+Unselected branches have no active modulation windows.
 
-It applies to every delivery mechanism without exception: a layer on a parameter disappears;
-writing into a target inlet stops; a `listen` subscription observes the channel's absence and
-falls back to the inlet's own constant. **There are no frozen values in the system.**
+Cell rests close the cell's window. Block and container windows continue across rests
+inside their own intervals. A block-scope source therefore keeps progressing through gaps
+between that block's notes.
 
-### The one deliberate exception
+### ENV release
 
-`=` channels — a cell's composed parameter result — exist **always, for every cell**. Base
-values are delivered to synthesis continuously so that turning a knob acts instantly
-regardless of windows and branch choices.
+ENV body time uses the original window, excluding `WIN+n`. Its independent `rel` duration
+starts at body closure and is measured in beats. The release starts from the current output
+and follows eligible arm and inlet connections. Unrelated sources in the scope remain closed.
 
-Windows gate **modulation only**. If a value seems stuck, it is a base value, not a stale
-modulation; see [[Diagnostics]].
+Each polyphonic voice has its own release. A non-polyphonic onset replaces the previous
+release. Completion, stop and voice retirement clear it. Release consumes no onset step
+and triggers no additional note. See [[Forms]].
 
----
+### Onset groups
 
-## 3. The window tail — `WIN+n`
+Span and implicit clock funcs count scheduled window onsets. Simultaneous preset voices
+within one row share an onset group. A HOLD continuation adds no onset. Each window retains
+its assigned step when later windows start. Counters remain independent across modulators
+and rows/scenes.
 
-A preset-level control, cycled by the `WIN+n` button in the palette's articulation family:
-**0 · ¼ · ½ · 1 · 2 beats**.
+### Signals and held structural values
 
-By default the preset's **modulation** window equals the cell's gate. With a tail of `n`, the
-window runs `n` beats past the gate, and window phase 0→1 stretches over **gate + tail**. A
-ramp therefore finishes *inside the release* rather than being cut off at note-off — which is
-what you want for a filter sweep that should still be moving while the note decays.
+`win` reads the current scope's phase. At preset scope it reads that row's preset window;
+a preset has no static `win:up` parent. Ordinary modulator outputs disappear at closure.
 
-Three properties worth knowing:
+Composed cell parameter values remain available as base values when modulation is absent.
+Structural tree-field arms can retain a separate last value for the next roll according to
+their rest setting. See [[Arm Kinds|Arm-Kinds]] and [[Value Composition|Value-Composition]].
 
-- the preset's **next onset cuts the tail** — the window never overlaps itself;
-- it is an **engine field**, not part of the DSL: editing it is a live value change with no
-  redeploy;
-- it lengthens the **modulation** window, not the gate. The note is not held longer; only its
-  modulation keeps moving. To hold the note, use articulation `hold` ([[Palette]]).
+## 3. The window tail — WIN+n
+
+A preset's `WIN+n` extends its ordinary modulation window by a duration in beats. Phase
+spans the original window plus that tail. The next onset bounds that window's ordinary tail.
+The setting changes modulation timing without extending the audio gate.
+
+ENV uses its original body window and explicit release. Its release duration is neither
+provided nor increased by `WIN+n`.
 
 ## 4. Hold merges windows
 
-With articulation `hold`, adjacent cells of the same preset — adjacent *in time*, across the
-whole tree and across the loop boundary — sound as **one continuous gate**. Their modulation
-window merges to match: a preset ramp runs one arc from the start of the run's first cell to
-the end of its last, rather than restarting in each.
+HOLD merges time-adjacent cells of the same preset within a lane into one gate and one
+preset modulation window. Adjacency can cross sequence/order block boundaries and loop
+boundaries. Rows of a block and branches of a parallel remain separate lanes.
 
-A rest breaks the run. Two cells separated by a `density = 0` slot are two runs, two gates and
-two windows.
+An order follows its played arrangement. Across loop boundaries, continuity follows the
+neighbouring iterations' played cells. A rest or a different preset breaks the held run.
+A merged run has one onset for span and implicit clocks. Random deals also depend on
+iteration and span state; see [[Randomness]].
 
-Because a merged run is **one trigger**, a `dice` form at preset scope deals **once per run**,
-not once per cell.
+A sustained run can continue through full loops. Local phase can wrap while the gate remains
+held; that wrap does not increment its onset counter.
 
----
+Data-block hold mode retains data values between points. An arm's rest setting `stay`
+retains its contribution between its own triggers. These settings are separate from note
+articulation HOLD.
+
+## 4a. Note, gate and modulation durations
+
+| Duration | Controlled by |
+|---|---|
+| Audio gate | Cell timing, rhythm and articulation. |
+| Audible voice lifetime | The audio gate, instrument envelope and effect tails. |
+| Ordinary modulation | Source window and an eligible preset WIN+n tail. |
+| ENV modulation | Source body window plus its explicit release. |
+
+RE-ATK and LEGATO change audio gating. HOLD also merges preset modulation windows.
+An early audio gate closure or an overlapping audio gate leaves the ENV body boundary at
+its source-window end.
+
+Arm **rest** operates between triggers while the source remains eligible. `stay` alone
+cannot extend an ordinary source beyond its window. An ordinary tail also needs an eligible
+destination. Structural tree values have the retained-value rule described in
+[[Arm Kinds|Arm-Kinds]].
 
 ## 5. Windows as signals
 
-A scope's window is itself a channel, `~win`. That is not a convenience; it is what removes
-the need for a clock primitive.
+Window phase can drive another ramp's phase or a modulator inlet. A connected clock triggers
+on its upward crossing of 0.5: raw window phase crosses midway through the window.
 
-Reading `~win` gives you the fact that a window is open, as a value you can patch. From that
-alone you get onset counters, clock dividers, ratchets and envelope followers on structure —
-see [[Recipes]]. The phase inlet lets a modulator take **time itself as an input**, so a ramp
-can be driven by another ramp rather than by the clock.
+Use an unconnected clock for the implicit onset of `tsh`, `count`, `flip`, `eucl` and `prob`.
+An explicitly inverted phase, `1 − win`, produces an opening edge. A phase offset selects
+another sampling position. Arm **counts** can select own, parent or destination timing.
 
-Depth `−1` gives the onset (the opening edge); `+1` gives the closing edge. See
-[[Modulators]] and [[Forms]].
+## 6. Source and destination lifetime
 
----
+A source and its target may have different windows. The arm reads its named source;
+assignment to one source does not include adjacent sources in an order or sequence.
+A connection contributes when its source and delivery are eligible.
 
-## 6. What this rules out
+For sequential data sources, assign each required row separately. For parallel sources,
+fan-in combines their active contributions. Explicit ENV release can overlap another
+window, with voice-specific state retained through its delivery path.
 
-Stated positively elsewhere; stated as absences here, because these are the bugs you will not
-be debugging:
-
-- a parameter stuck at the last modulated value after a note ends;
-- a modulator from a branch that was not chosen still contributing;
-- an LFO whose phase has drifted relative to the bar;
-- a ramp that finishes at a different point depending on tempo;
-- a modulation that reaches a cell whose preset does not have that parameter.
-
-See also: [[Scopes]], [[Forms]], [[Value Composition|Value-Composition]].
+See also: [[Scopes]], [[Forms]], [[Func]], [[Arm Kinds|Arm-Kinds]].
